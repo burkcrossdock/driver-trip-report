@@ -1,7 +1,7 @@
 import { requireDriver } from "@/lib/auth";
 import { getTrip } from "@/lib/data";
 import { handle, HttpError, isUuid, json } from "@/lib/http";
-import { driverView } from "@/lib/types";
+import { driverView } from "@/lib/driver-view";
 
 export const runtime = "nodejs";
 

@@ -3,7 +3,7 @@ import { closeTrip, getTrip } from "@/lib/data";
 import { recordAudit } from "@/lib/office";
 import { MAX_RECEIPTS } from "@/lib/constants";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
-import { driverView } from "@/lib/types";
+import { driverView } from "@/lib/driver-view";
 import { asRecord, parseCategory, parseDate, parseNotes, parseOdometer, parseOptionalMoney, parsePhoto } from "@/lib/validate";
 
 export const runtime = "nodejs";

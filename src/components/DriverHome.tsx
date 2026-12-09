@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { todayInput, prettyDate, formatMiles } from "@/lib/dates";
 import { compressImage } from "@/lib/compress";
-import type { DriverTrip, TruckRow } from "@/lib/types";
+import { formatMoney } from "@/lib/pay";
+import type { DriverTrip, DriverTripSummary, TruckRow } from "@/lib/types";
 import { Shell } from "./Shell";
 import { SignOutButton } from "./SignOutButton";
 
@@ -12,13 +13,13 @@ export function DriverHome({
   driverName,
   trucks,
   openTrip,
-  lastClosed,
+  trips,
   justClosed,
 }: {
   driverName: string;
   trucks: TruckRow[];
   openTrip: DriverTrip | null;
-  lastClosed: DriverTrip | null;
+  trips: DriverTripSummary[];
   justClosed: boolean;
 }) {
   const router = useRouter();
@@ -133,18 +134,25 @@ export function DriverHome({
           </button>
         </section>
       )}
-      {lastClosed ? (
-        <section className="card">
-          <p className="kicker">Last trip</p>
-          <h2 className="card-title">Truck {lastClosed.truckNumber}</h2>
-          <p>
-            {prettyDate(lastClosed.startDate)}
-            {lastClosed.endDate ? ` – ${prettyDate(lastClosed.endDate)}` : ""}
-          </p>
-          <p className="muted">Closed. You can look, but not change it.</p>
-          <a className="btn btn-secondary btn-block" href={`/trip/${lastClosed.id}`}>View trip</a>
-        </section>
-      ) : null}
+      <section className="stack">
+        <h2 className="card-title">My trips</h2>
+        {trips.length === 0 ? <p className="muted">No trips yet.</p> : null}
+        {trips.map((trip) => (
+          <a key={trip.id} className="card" href={`/trip/${trip.id}`}>
+            <div className="split">
+              <strong>Truck {trip.truckNumber}</strong>
+              <span className={trip.payStatus === "paid" ? "badge badge-free" : trip.payStatus === "open" ? "badge badge-open" : "badge badge-closed"}>
+                {trip.payStatus === "open" ? "Open" : trip.payStatus === "paid" ? "Paid" : "Submitted"}
+              </span>
+            </div>
+            <p>
+              {prettyDate(trip.startDate)}
+              {trip.endDate ? ` – ${prettyDate(trip.endDate)}` : ""}
+            </p>
+            {trip.payStatus === "paid" && trip.totalPay != null ? <p>{formatMoney(trip.totalPay)}</p> : null}
+          </a>
+        ))}
+      </section>
     </Shell>
   );
 }

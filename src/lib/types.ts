@@ -56,9 +56,30 @@ export type TripView = {
   audit: AuditView[];
 };
 
+export type DriverPayStatus = "open" | "submitted" | "paid";
+
+export type DriverPay = {
+  totalMiles: number;
+  days: number;
+  payRate: number;
+  perMile: number;
+  stopPay: number;
+  paidStops: number;
+  freeStops: number;
+  tips: number;
+  taxableIncome: number;
+  reimburse: number;
+  adjustments: { description: string; amount: number }[];
+  adjustmentTotal: number;
+  totalPay: number;
+  paidOn: string;
+  paidVia: "ACH" | "Zelle";
+};
+
 export type DriverTrip = {
   id: string;
   status: "open" | "closed";
+  payStatus: DriverPayStatus;
   driverName: string;
   truckNumber: string;
   startDate: string;
@@ -70,6 +91,16 @@ export type DriverTrip = {
   notes: string;
   stops: StopView[];
   receipts: ReceiptView[];
+  pay: DriverPay | null;
+};
+
+export type DriverTripSummary = {
+  id: string;
+  truckNumber: string;
+  startDate: string;
+  endDate: string | null;
+  payStatus: DriverPayStatus;
+  totalPay: number | null;
 };
 
 export type DriverRow = {
@@ -86,21 +117,3 @@ export type TruckRow = {
   number: string;
   active: boolean;
 };
-
-export function driverView(trip: TripView): DriverTrip {
-  return {
-    id: trip.id,
-    status: trip.status,
-    driverName: trip.driverName,
-    truckNumber: trip.truckNumber,
-    startDate: trip.startDate,
-    startOdometer: trip.startOdometer,
-    startPhotoId: trip.startPhotoId,
-    endDate: trip.endDate,
-    endOdometer: trip.endOdometer,
-    endPhotoId: trip.endPhotoId,
-    notes: trip.notes,
-    stops: trip.stops,
-    receipts: trip.receipts,
-  };
-}

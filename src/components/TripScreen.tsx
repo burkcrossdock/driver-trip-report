@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMiles, prettyDate, prettyWhen } from "@/lib/dates";
-import { calculateStopPay } from "@/lib/pay";
+import { calculateStopPay, formatMoney } from "@/lib/pay";
 import { nowLocalInput } from "@/lib/dates";
 import type { DriverTrip } from "@/lib/types";
 import { PhotoView } from "./PhotoView";
@@ -90,11 +90,35 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
   return (
     <Shell
       title={`Truck ${trip.truckNumber}`}
-      subtitle={locked ? "Closed trip" : "Open trip"}
+      subtitle={trip.payStatus === "paid" ? "Paid" : trip.payStatus === "submitted" ? "Submitted" : "Open trip"}
       action={<SignOutButton />}
     >
       <a className="btn btn-ghost btn-block" href="/">Home</a>
-      {locked ? <p className="banner banner-ok">This trip is closed. Dan has it.</p> : null}
+      {trip.pay ? (
+        <section className="card">
+          <h2 className="card-title">Pay</h2>
+          <p className="banner banner-ok">Paid {prettyDate(trip.pay.paidOn)} via {trip.pay.paidVia}</p>
+          <dl className="money">
+            <div><dt>Total miles</dt><dd>{formatMiles(trip.pay.totalMiles)}</dd></div>
+            <div><dt>Days, start through end</dt><dd>{trip.pay.days}</dd></div>
+            <div><dt>Pay rate</dt><dd>{formatMoney(trip.pay.payRate)}</dd></div>
+            <div><dt>Per mile pay</dt><dd>{formatMoney(trip.pay.perMile)}</dd></div>
+            <div><dt>Stop pay</dt><dd>{formatMoney(trip.pay.stopPay)}</dd></div>
+            <div><dt>Paid stops</dt><dd>{trip.pay.paidStops}</dd></div>
+            <div><dt>Free stops</dt><dd>{trip.pay.freeStops}</dd></div>
+            <div><dt>Tips</dt><dd>{formatMoney(trip.pay.tips)}</dd></div>
+            <div><dt>Taxable income</dt><dd>{formatMoney(trip.pay.taxableIncome)}</dd></div>
+            <div><dt>Reimbursements</dt><dd>{formatMoney(trip.pay.reimburse)}</dd></div>
+            <div><dt>Adjustments</dt><dd>{formatMoney(trip.pay.adjustmentTotal)}</dd></div>
+            {trip.pay.adjustments.map((item) => (
+              <div key={item.description + String(item.amount)}><dt>{item.description}</dt><dd>{formatMoney(item.amount)}</dd></div>
+            ))}
+            <div className="total-line"><dt>Total pay</dt><dd>{formatMoney(trip.pay.totalPay)}</dd></div>
+          </dl>
+        </section>
+      ) : trip.payStatus === "submitted" ? (
+        <p className="banner banner-ok">Submitted, waiting on pay</p>
+      ) : null}
       {error && panel === null ? <p className="banner banner-error" role="alert">{error}</p> : null}
       <section className="card">
         <p>Started {prettyDate(trip.startDate)} · {formatMiles(trip.startOdometer)} miles</p>

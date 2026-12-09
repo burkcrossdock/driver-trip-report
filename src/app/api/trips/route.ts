@@ -1,7 +1,7 @@
 import { requireDriver } from "@/lib/auth";
 import { createTrip, getDriverAuth, getTrip, getTruck } from "@/lib/data";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
-import { driverView } from "@/lib/types";
+import { driverView } from "@/lib/driver-view";
 import { recordAudit } from "@/lib/office";
 import { asRecord, parseDate, parseOdometer, parsePhoto } from "@/lib/validate";
 

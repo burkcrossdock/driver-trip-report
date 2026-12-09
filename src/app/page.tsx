@@ -2,7 +2,7 @@ import { DriverHome } from "@/components/DriverHome";
 import { LoginScreen } from "@/components/LoginScreen";
 import { getSession } from "@/lib/auth";
 import { listActiveDrivers, loadDriverHome } from "@/lib/data";
-import { driverView } from "@/lib/types";
+import { driverTripSummary, driverView } from "@/lib/driver-view";
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export default async function HomePage({
       driverName={session.driverName}
       trucks={home.trucks}
       openTrip={home.openTrip ? driverView(home.openTrip) : null}
-      lastClosed={home.lastClosed ? driverView(home.lastClosed) : null}
+      trips={home.trips.map(driverTripSummary)}
       justClosed={params.closed === "1"}
     />
   );

@@ -1,7 +1,7 @@
 import { TripScreen } from "@/components/TripScreen";
 import { getSession } from "@/lib/auth";
 import { getTrip } from "@/lib/data";
-import { driverView } from "@/lib/types";
+import { driverView } from "@/lib/driver-view";
 import { isUuid } from "@/lib/http";
 import { notFound, redirect } from "next/navigation";
 

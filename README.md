@@ -44,6 +44,8 @@ There is no session secret. A sign-in creates a random token, stores only its SH
 4. Tell each driver their PIN. The phone stays signed in for 60 days.
 5. Five wrong PINs lock that driver for 15 minutes. The office password uses the same rule. Clear a driver lock from their card.
 
+After the office marks a trip paid, the driver sees the same pay lines and "Paid on that date via ACH or Zelle." Until then the driver sees "Submitted, waiting on pay" and the free or $25 stop badges, with no dollar totals. Clearing the paid mark hides the breakdown again. The home screen lists every trip, newest first.
+
 The office can edit any trip, including a closed or paid one. A paid trip shows a warning and needs a confirmation checkbox. Clear the paid mark to un-pay it. The office can also create a trip for a driver, add or replace photos and receipts, add an adjustment, and close the trip. Every change is listed in the trip history as Office or the driver's name.
 
 ## Pay

@@ -2,7 +2,7 @@ import { requireDriver } from "@/lib/auth";
 import { deleteStop, getTrip, updateStop } from "@/lib/data";
 import { recordAudit } from "@/lib/office";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
-import { driverView } from "@/lib/types";
+import { driverView } from "@/lib/driver-view";
 import { asRecord, parseCity, parseLocalDateTime, parseState, parseStopType } from "@/lib/validate";
 
 export const runtime = "nodejs";

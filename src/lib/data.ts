@@ -473,12 +473,11 @@ export async function getTrip(id: string): Promise<TripView | null> {
 }
 
 export async function loadDriverHome(driverId: string) {
-  const [trucks, openTrips, closedTrips] = await Promise.all([
+  const [trucks, trips] = await Promise.all([
     listTrucks(true),
-    queryTrips({ driverId, status: "open", limit: 1 }),
-    queryTrips({ driverId, status: "closed", order: "desc", limit: 1 }),
+    queryTrips({ driverId, order: "desc", limit: 200 }),
   ]);
-  return { trucks, openTrip: openTrips[0] ?? null, lastClosed: closedTrips[0] ?? null };
+  return { trucks, openTrip: trips.find((trip) => trip.status === "open") ?? null, trips };
 }
 
 async function lockOpenTrip(query: Sql, tripId: string, driverId: string) {

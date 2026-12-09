@@ -7,6 +7,15 @@ const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 // module more than once and reload it on edits, and each copy must share one database.
 const cache = globalThis as unknown as { dbPool?: pg.Pool; dbLocal?: Promise<PGlite> };
 
+function postgresPoolConfig(): pg.PoolConfig {
+  const config: pg.PoolConfig = { connectionString: databaseUrl, max: 5 };
+  const host = /@([^/:?]+)/.exec(databaseUrl)?.[1] ?? "";
+  if (host.endsWith(".render.com") || /[?&]sslmode=require(?:&|$)/i.test(databaseUrl)) {
+    config.ssl = { rejectUnauthorized: false };
+  }
+  return config;
+}
+
 export type Sql = <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<T[]>;
 
 export async function sql<T = Record<string, unknown>>(
@@ -14,7 +23,7 @@ export async function sql<T = Record<string, unknown>>(
   params: unknown[] = [],
 ): Promise<T[]> {
   if (databaseUrl !== "") {
-    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    cache.dbPool ??= new pg.Pool(postgresPoolConfig());
     return (await cache.dbPool.query(text, params)).rows as T[];
   }
   cache.dbLocal ??= startLocal().catch((error: unknown) => {
@@ -26,7 +35,7 @@ export async function sql<T = Record<string, unknown>>(
 
 export async function withTransaction<T>(fn: (query: Sql) => Promise<T>): Promise<T> {
   if (databaseUrl !== "") {
-    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    cache.dbPool ??= new pg.Pool(postgresPoolConfig());
     const client = await cache.dbPool.connect();
     try {
       await client.query("begin");

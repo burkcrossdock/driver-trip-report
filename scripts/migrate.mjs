@@ -11,7 +11,15 @@ if (url === "" || files.length === 0) {
 }
 // The session lock needs a direct connection: DATABASE_URL may go through a
 // transaction pooler, which would keep the lock after this script exits.
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL_UNPOOLED?.trim() || url });
+const connectionString = process.env.DATABASE_URL_UNPOOLED?.trim() || url;
+const host = /@([^/:?]+)/.exec(connectionString)?.[1] ?? "";
+const client = new pg.Client({
+  connectionString,
+  ssl:
+    host.endsWith(".render.com") || /[?&]sslmode=require(?:&|$)/i.test(connectionString)
+      ? { rejectUnauthorized: false }
+      : undefined,
+});
 await client.connect();
 try {
   await client.query("set lock_timeout = '60s'");

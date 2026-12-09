@@ -150,7 +150,7 @@ test("csv columns match the office sheet and the example stop pay is 75.00", () 
     {
       startDate: "2026-12-01",
       endDate: "2026-12-03",
-      driverName: "Bosh",
+      driverName: "Sample Driver",
       startOdometer: 1000,
       endOdometer: 1500,
       payRate: 0.65,
@@ -166,5 +166,5 @@ test("csv columns match the office sheet and the example stop pay is 75.00", () 
   assert.equal(row["PAID VIA"], "Zelle");
   const csv = toCsv([row]);
   assert.ok(csv.includes(SHEET_COLUMNS.join(",")));
-  assert.ok(csv.includes("Bosh"));
+  assert.ok(csv.includes("Sample Driver"));
 });

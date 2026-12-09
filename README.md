@@ -1,8 +1,10 @@
 # Driver Trip Report
 
-Mobile trip reports for Roadrunner USA drivers. A driver picks their name, enters a 4-digit PIN, and logs the trip: truck, odometer, stops, and receipt photos. Dan reviews closed trips in the office area, checks the pay, and can export them.
+Mobile trip reports for Roadrunner USA drivers. A driver picks their name, enters a 4-digit PIN, and logs the trip: truck, odometer, stops, and receipt photos. The office reviews closed trips, checks the pay, and can export them.
 
 ## Run it locally
+
+Node.js 22.
 
 ```bash
 npm install
@@ -12,23 +14,35 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). The office area is [http://localhost:3000/admin](http://localhost:3000/admin).
 
-Locally the app uses a Postgres-compatible database in `.pglite/` (gitignored). The first launch loads the driver names and truck numbers. There are no PINs until you set them in the office.
+With `DATABASE_URL` unset, the dev server uses a Postgres-compatible database in `.pglite/` (gitignored). Tables are created on startup. The driver list and truck list start empty. Add them in the office after you set `ADMIN_PASSWORD`.
 
-Set these in the environment of the process before you start the server. Do not commit them.
+```bash
+ADMIN_PASSWORD='choose-one' ADMIN_API_KEY='a-long-random-string' npm run dev
+```
 
-- `ADMIN_PASSWORD` — office sign-in. There is no default. Until it is set, `/admin` explains that sign-in is not set up.
-- `ADMIN_API_KEY` — bearer token for `GET /api/v1/closed-trips`. Use a long random string. Until it is set, that URL says the export is not set up.
+Do not commit those values.
 
-`DATABASE_URL` is set by hosting when the app is published. Leave it unset locally.
+## Environment variables
+
+| Name | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | On Render | Postgres connection string. Render sets this from the database in `render.yaml`. Leave it unset for local dev. |
+| `ADMIN_PASSWORD` | For the office | Password for `/admin`. There is no default. Until it is set, the office page says sign-in is not set up. |
+| `ADMIN_API_KEY` | For the sheet feed | Bearer token for `GET /api/v1/closed-trips`. Use a long random string. Until it is set, that URL says the export is not set up. |
+| `NODE_VERSION` | On Render | Set to `22` so the service uses Node 22. `package.json` also asks for `22.x`. |
+| `PORT` | Set by Render | The web process listens on `0.0.0.0:$PORT`. |
+
+There is no session secret. A sign-in creates a random token, stores only its SHA-256 hash, and puts the token in an httpOnly cookie. Driver cookies last 60 days. The office cookie lasts 14 days.
+
+`DATABASE_URL_UNPOOLED`, when set, is used for migrations so an advisory lock is not left on a transaction pooler. Render's internal `connectionString` can be used directly.
 
 ## Office setup
 
-1. Set `ADMIN_PASSWORD`, open `/admin`, and sign in.
-2. Open Drivers. For each driver, enter a 4-digit PIN and save. The app stores a scrypt hash, never the PIN.
-3. Tell the driver the PIN. Their phone stays signed in for 60 days.
-4. Five wrong PINs lock that driver for 15 minutes. The same rule applies to the office password. Clear a driver lock from their card.
-
-Trucks start as 506, 508, 512, 514, 518, 520, and 522. Add, rename, or turn one off under Trucks. A turned-off truck cannot be used for a new trip.
+1. Set `ADMIN_PASSWORD` and open `/admin`.
+2. Open Drivers and add each driver: name, pay rate (default $0.65), and a 4-digit PIN. The app stores a scrypt hash, never the PIN. A driver with no PIN cannot sign in.
+3. Open Trucks and add the truck numbers.
+4. Tell each driver their PIN. The phone stays signed in for 60 days.
+5. Five wrong PINs lock that driver for 15 minutes. The office password uses the same rule. Clear a driver lock from their card.
 
 ## Pay
 
@@ -38,7 +52,7 @@ Stop pay is $25 per paid stop. On the California side, the first pickup and the 
 
 Example: CA has 1 pickup and 2 deliveries, TX has 2 pickups and 2 deliveries. That is 3 paid stops, $75.
 
-On a closed trip Dan can override the paid-stop count, the stop-pay dollars, reimbursements, tips, and the rate. Mark it paid with a date and ACH or Zelle.
+On a closed trip the office can override the paid-stop count, the stop-pay dollars, reimbursements, tips, and the rate. Mark it paid with a date and ACH or Zelle.
 
 Reimbursements are the receipt amounts (tolls, lumpers, scales, truck wash, fuel, motel, repairs, other) unless overridden. Taxable income is mileage pay + stop pay + tips. Total pay adds reimbursements.
 
@@ -50,20 +64,19 @@ Closed trips download as CSV from the office Trips screen. Columns:
 
 `TRIP START, TRIP END, DAYS, DRIVER, MILES START, MILES END, TOTAL MILES, PAY RATE, REIMBURSE, STOP PAY, PER MILE $, TIPS, TAXABLE INCOME, TOTAL PAY, PAID BY, PAID VIA`
 
-`GET /api/v1/closed-trips` returns the same numbers as JSON for a sheet tool. Send `Authorization: Bearer <ADMIN_API_KEY>`. Optional query params: `from`, `to` (`YYYY-MM-DD`), `driver` (id or exact name), `truck` (id or number). Each trip includes a `sheet` object with those column names.
+`GET /api/v1/closed-trips` returns the same numbers as JSON. Send `Authorization: Bearer <ADMIN_API_KEY>`. Optional query params: `from`, `to` (`YYYY-MM-DD`), `driver` (id or exact name), `truck` (id or number). Each trip includes a `sheet` object with those column names.
 
 ## Photos
 
-Photos are resized in the browser, then stored in the database. The ending odometer photo is required to close a trip. The starting odometer photo is optional. Receipt photos can have an amount or not.
+The browser resizes each photo to a JPEG before upload. The server rejects anything that is not a JPEG or is larger than about 550 KB. Photo bytes are stored in Postgres (`bytea`), not on disk. The ending odometer photo is required to close a trip. The starting odometer photo is optional. Receipt photos can have an amount or not.
 
-## Sample trip
+## Deploy on Render
 
-`npm run seed:demo` inserts one fake closed trip so you can look at the pay screen. It only runs when `DATABASE_URL` is unset, and it will not run while `npm run dev` has the local database open. Stop the dev server first. The live database is not seeded with trips.
+`render.yaml` describes a web service and a Postgres database. It does not contain passwords.
 
-## Deploy
+- **Build command:** `npm ci && npm run build` (`next build`)
+- **Start command:** `npm start`, which runs `node scripts/migrate.mjs && next start -H 0.0.0.0 -p $PORT`
 
-The app declares a Postgres database in `cursor-app.json`. Publishing creates the database and sets `DATABASE_URL` for the build and the running app. Migrations run at the end of `npm run build`.
+Migrations create the tables on startup when `DATABASE_URL` is set, and again on every boot. They are additive and safe to run more than once. Locally, with no `DATABASE_URL`, `npm run dev` creates the same tables in `.pglite/`.
 
-After it is public, set `ADMIN_PASSWORD` and `ADMIN_API_KEY` in the app's secrets and publish again so the office and the sheet feed turn on. Drivers do not use that password. They sign in with the PIN you set.
-
-The app has to be reachable without a Cursor account, because the drivers are not on the Cursor team. Choose public access when you publish.
+Set `ADMIN_PASSWORD` and `ADMIN_API_KEY` in the Render Dashboard. Render fills in `DATABASE_URL` from the database. The service must be reachable without a Cursor account, because drivers sign in with a PIN.

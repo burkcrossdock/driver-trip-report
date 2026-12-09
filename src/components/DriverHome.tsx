@@ -120,7 +120,7 @@ export function DriverHome({
             <input className="input" inputMode="numeric" value={miles} onChange={(event) => setMiles(event.target.value)} placeholder="Odometer" />
           </label>
           <div className="field">
-            <span className="label">Odometer photo, if you have it</span>
+            <span className="label">Odometer photo (optional)</span>
             <label className="btn btn-secondary btn-block file-label">
               Take photo or choose one
               <input className="file-input" type="file" accept="image/*" onChange={(event) => void onPhoto(event.target.files?.[0])} />

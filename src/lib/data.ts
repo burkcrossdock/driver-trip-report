@@ -680,18 +680,21 @@ export async function closeTrip(
   input: {
     endDate: string;
     endOdometer: number;
-    endPhoto: Buffer;
+    endPhoto: Buffer | null;
     notes: string;
     receipts: { category: string; amount: number | null; photo: Buffer }[];
   },
 ) {
   await withTransaction(async (query) => {
     await lockOpenTrip(query, tripId, driverId);
-    const endPhotoId = crypto.randomUUID();
-    await query(
-      `insert into photos (id, trip_id, kind, content_type, bytes) values ($1, $2, 'end_odometer', 'image/jpeg', $3)`,
-      [endPhotoId, tripId, input.endPhoto],
-    );
+    let endPhotoId: string | null = null;
+    if (input.endPhoto) {
+      endPhotoId = crypto.randomUUID();
+      await query(
+        `insert into photos (id, trip_id, kind, content_type, bytes) values ($1, $2, 'end_odometer', 'image/jpeg', $3)`,
+        [endPhotoId, tripId, input.endPhoto],
+      );
+    }
     for (const receipt of input.receipts) {
       const photoId = crypto.randomUUID();
       await query(

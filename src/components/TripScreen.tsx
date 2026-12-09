@@ -123,8 +123,8 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
       <section className="card">
         <p>Started {prettyDate(trip.startDate)} · {formatMiles(trip.startOdometer)} miles</p>
         {trip.endDate ? <p>Ended {prettyDate(trip.endDate)} · {formatMiles(trip.endOdometer ?? 0)} miles</p> : null}
-        {trip.startPhotoId ? <PhotoView id={trip.startPhotoId} alt="Starting odometer" /> : null}
-        {trip.endPhotoId ? <PhotoView id={trip.endPhotoId} alt="Ending odometer" /> : null}
+        <PhotoView id={trip.startPhotoId} alt="Starting odometer" />
+        {trip.payStatus === "open" ? null : <PhotoView id={trip.endPhotoId} alt="Ending odometer" />}
         {trip.notes ? <p>Notes: {trip.notes}</p> : null}
       </section>
       <section className="stack">

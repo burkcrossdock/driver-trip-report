@@ -76,7 +76,7 @@ ADJUSTMENTS is the sum of office line items (a detention or a forgotten stop is 
 
 ## Photos
 
-The browser resizes each photo to a JPEG before upload. The server rejects anything that is not a JPEG or is larger than about 550 KB. Photo bytes are stored in Postgres (`bytea`), not on disk. The ending odometer photo is required to close a trip. The starting odometer photo is optional. Receipt photos can have an amount or not.
+The browser resizes each photo to a JPEG before upload. The server rejects anything that is not a JPEG or is larger than about 550 KB. Photo bytes are stored in Postgres (`bytea`), not on disk. The starting and ending odometer photos are optional. The odometer reading is still required. Receipt photos can have an amount or not.
 
 ## Deploy on Render
 

@@ -197,7 +197,7 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
             <span className="label">Ending miles</span>
             <input className="input" inputMode="numeric" value={endMiles} onChange={(event) => setEndMiles(event.target.value)} />
           </label>
-          <p className="muted">Add an ending odometer photo above if this trip does not have one yet.</p>
+          <p className="muted">Ending odometer photo is optional. Add one above if you have it.</p>
           <button
             type="button"
             className="btn btn-primary btn-block"

@@ -95,16 +95,11 @@ export function CloseTrip({
       setError("Ending miles can't be less than starting miles.");
       return;
     }
-    if (!photo) {
-      setError("Take a photo of the ending odometer.");
-      return;
-    }
     setError("");
     setStep("review");
   }
 
   async function submit() {
-    if (!photo) return;
     setBusy(true);
     setError("");
     try {
@@ -185,12 +180,12 @@ export function CloseTrip({
             </label>
             <p className="muted">Started at {formatMiles(trip.startOdometer)} miles.</p>
             <div className="field">
-              <span className="label">Photo of the ending odometer</span>
+              <span className="label">Photo of the ending odometer (optional)</span>
               <label className="btn btn-secondary btn-block file-label">
                 Take photo or choose one
                 <input className="file-input" type="file" accept="image/*" onChange={(event) => void readPhoto(event.target.files?.[0], "end")} />
               </label>
-              {photo ? <div className="preview"><img src={`data:image/jpeg;base64,${photo}`} alt="Ending odometer" /></div> : <p className="muted">Required.</p>}
+              {photo ? <div className="preview"><img src={`data:image/jpeg;base64,${photo}`} alt="Ending odometer" /></div> : null}
             </div>
             <div className="card">
               <h3>Receipts</h3>

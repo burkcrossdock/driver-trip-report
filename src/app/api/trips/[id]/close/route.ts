@@ -25,8 +25,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (endOdometer < trip.startOdometer) {
       throw new HttpError(400, "Ending miles can't be less than starting miles.");
     }
-    const endPhoto = parsePhoto(body.endPhoto, "A photo of the ending odometer", true);
-    if (!endPhoto) throw new HttpError(400, "A photo of the ending odometer is required.");
+    const endPhoto = parsePhoto(body.endPhoto, "A photo of the ending odometer", false);
     const notes = parseNotes(body.notes);
     if (!Array.isArray(body.receipts)) throw new HttpError(400, "Receipts were not valid.");
     if (body.receipts.length > MAX_RECEIPTS) {

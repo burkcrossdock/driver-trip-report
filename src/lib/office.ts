@@ -310,7 +310,6 @@ export async function officeCloseTrip(
         [photoId, tripId, input.endPhoto],
       );
     }
-    if (!photoId) throw new HttpError(400, "A photo of the ending odometer is required.");
     const updated = await query(
       `update trips
        set status = 'closed', end_date = $2::date, end_odometer = $3, end_photo_id = $4, notes = $5, closed_at = now()

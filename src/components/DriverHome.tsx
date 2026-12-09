@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { todayInput, prettyDate, formatMiles } from "@/lib/dates";
 import { compressImage } from "@/lib/compress";
+import { odometerInput, readOdometer } from "@/lib/odometer";
 import { formatMoney } from "@/lib/pay";
 import type { DriverTrip, DriverTripSummary, TruckRow } from "@/lib/types";
 import { Shell } from "./Shell";
@@ -51,7 +52,8 @@ export function DriverHome({
       setError("Pick a truck.");
       return;
     }
-    if (!/^\d{1,7}$/.test(miles.trim())) {
+    const startOdometer = readOdometer(miles);
+    if (startOdometer == null) {
       setError("Enter the starting miles.");
       return;
     }
@@ -63,7 +65,7 @@ export function DriverHome({
         body: JSON.stringify({
           truckId,
           startDate,
-          startOdometer: Number(miles.trim()),
+          startOdometer,
           startPhoto: photo,
         }),
       });
@@ -117,7 +119,7 @@ export function DriverHome({
           </label>
           <label className="field">
             <span className="label">Starting miles</span>
-            <input className="input" inputMode="numeric" value={miles} onChange={(event) => setMiles(event.target.value)} placeholder="Odometer" />
+            <input className="input" type="text" inputMode="numeric" value={miles} onChange={(event) => setMiles(odometerInput(event.target.value))} placeholder="Odometer" />
           </label>
           <div className="field">
             <span className="label">Odometer photo (optional)</span>

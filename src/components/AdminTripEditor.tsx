@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { formatMiles, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
+import { odometerInput, readOdometer } from "@/lib/odometer";
 import { calculateStopPay, formatMoney, settleClosedTrip } from "@/lib/pay";
 import type { DriverRow, TripView, TruckRow } from "@/lib/types";
 import { OfficeTripTools } from "./OfficeTripTools";
@@ -57,9 +58,10 @@ export function AdminTripEditor({
       return null;
     }
     if (countValue != null && !Number.isInteger(countValue)) return null;
-    const startMiles = Number(startOdometer);
-    const endMiles = endOdometer.trim() === "" ? null : Number(endOdometer);
-    if (!Number.isInteger(startMiles) || (endMiles != null && !Number.isInteger(endMiles))) return null;
+    const startMiles = readOdometer(startOdometer);
+    const endBlank = endOdometer.trim() === "";
+    const endMiles = endBlank ? null : readOdometer(endOdometer);
+    if (startMiles == null || (!endBlank && endMiles == null)) return null;
     return settleClosedTrip({
       ...trip,
       startDate,
@@ -75,7 +77,14 @@ export function AdminTripEditor({
   }, [endDate, endOdometer, payRate, reimburse, startDate, startOdometer, stopCount, stopPay, tips, trip]);
 
   async function save() {
-    if (endDate && endOdometer.trim() !== "" && !preview) {
+    const startMiles = readOdometer(startOdometer);
+    const endBlank = endOdometer.trim() === "";
+    const endMiles = endBlank ? null : readOdometer(endOdometer);
+    if (startMiles == null || (!endBlank && endMiles == null)) {
+      setError("Enter whole miles.");
+      return;
+    }
+    if (endDate && endMiles != null && !preview) {
       setError("Check the dates and miles. Ending miles can't be less than the start.");
       return;
     }
@@ -99,8 +108,8 @@ export function AdminTripEditor({
           truckId,
           startDate,
           endDate: endDate || null,
-          startOdometer: Number(startOdometer),
-          endOdometer: endOdometer.trim() === "" ? null : Number(endOdometer),
+          startOdometer: startMiles,
+          endOdometer: endMiles,
           payRate: Number(payRate),
           tips: tips.trim() === "" ? 0 : Number(tips),
           paidStopCountOverride: stopCount.trim() === "" ? null : Number(stopCount),
@@ -215,11 +224,11 @@ export function AdminTripEditor({
           </label>
           <label className="field">
             <span className="label">Starting miles</span>
-            <input className="input" inputMode="numeric" value={startOdometer} onChange={(event) => setStartOdometer(event.target.value)} />
+            <input className="input" type="text" inputMode="numeric" value={startOdometer} onChange={(event) => setStartOdometer(odometerInput(event.target.value))} />
           </label>
           <label className="field">
             <span className="label">Ending miles</span>
-            <input className="input" inputMode="numeric" value={endOdometer} onChange={(event) => setEndOdometer(event.target.value)} placeholder="Blank while the trip is open" />
+            <input className="input" type="text" inputMode="numeric" value={endOdometer} onChange={(event) => setEndOdometer(odometerInput(event.target.value))} placeholder="Blank while the trip is open" />
           </label>
           <label className="field">
             <span className="label">Pay rate</span>

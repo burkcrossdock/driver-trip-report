@@ -1,5 +1,6 @@
 import { RECEIPT_CATEGORIES, type ReceiptCategory } from "./constants";
 import { HttpError } from "./http";
+import { readOdometer } from "./odometer";
 import { normalizePhone } from "./phone";
 import { normalizeState } from "./states";
 
@@ -56,7 +57,10 @@ export function parseRate(value: unknown): number {
 
 export function parseOdometer(value: unknown, label: string): number {
   if (typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 9_999_999) return value;
-  if (typeof value === "string" && /^\d{1,7}$/.test(value.trim())) return Number(value.trim());
+  if (typeof value === "string") {
+    const miles = readOdometer(value);
+    if (miles != null) return miles;
+  }
   throw new HttpError(400, `Enter whole miles for ${label}.`);
 }
 

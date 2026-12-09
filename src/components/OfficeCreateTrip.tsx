@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { todayInput } from "@/lib/dates";
+import { odometerInput, readOdometer } from "@/lib/odometer";
 import type { DriverRow, TruckRow } from "@/lib/types";
 
 export function OfficeCreateTrip({ drivers, trucks }: { drivers: DriverRow[]; trucks: TruckRow[] }) {
@@ -16,6 +17,11 @@ export function OfficeCreateTrip({ drivers, trucks }: { drivers: DriverRow[]; tr
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const startOdometer = readOdometer(miles);
+    if (startOdometer == null) {
+      setError("Enter the starting miles.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -26,7 +32,7 @@ export function OfficeCreateTrip({ drivers, trucks }: { drivers: DriverRow[]; tr
           driverId,
           truckId,
           startDate,
-          startOdometer: Number(miles),
+          startOdometer,
         }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string; id?: string };
@@ -65,7 +71,7 @@ export function OfficeCreateTrip({ drivers, trucks }: { drivers: DriverRow[]; tr
       </label>
       <label className="field">
         <span className="label">Starting miles</span>
-        <input className="input" inputMode="numeric" value={miles} onChange={(event) => setMiles(event.target.value)} required />
+        <input className="input" type="text" inputMode="numeric" value={miles} onChange={(event) => setMiles(odometerInput(event.target.value))} required />
       </label>
       {error ? <p className="banner banner-error" role="alert">{error}</p> : null}
       <button className="btn btn-primary btn-block" disabled={busy || drivers.length === 0 || trucks.length === 0}>

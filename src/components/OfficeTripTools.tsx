@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { compressImage } from "@/lib/compress";
 import { nowLocalInput, todayInput } from "@/lib/dates";
+import { odometerInput, readOdometer } from "@/lib/odometer";
 import type { TripView } from "@/lib/types";
 import { StopForm, type StopDraft } from "./StopForm";
 
@@ -195,14 +196,25 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
           </label>
           <label className="field">
             <span className="label">Ending miles</span>
-            <input className="input" inputMode="numeric" value={endMiles} onChange={(event) => setEndMiles(event.target.value)} />
+            <input className="input" type="text" inputMode="numeric" value={endMiles} onChange={(event) => setEndMiles(odometerInput(event.target.value))} />
           </label>
           <p className="muted">Ending odometer photo is optional. Add one above if you have it.</p>
           <button
             type="button"
             className="btn btn-primary btn-block"
             disabled={busy}
-            onClick={() => void run({ action: "close", endDate, endOdometer: Number(endMiles), notes: trip.notes })}
+            onClick={() => {
+              const endOdometer = readOdometer(endMiles);
+              if (endOdometer == null) {
+                setError("Enter the ending miles.");
+                return;
+              }
+              if (endOdometer < trip.startOdometer) {
+                setError("Ending miles can't be less than starting miles.");
+                return;
+              }
+              void run({ action: "close", endDate, endOdometer, notes: trip.notes });
+            }}
           >
             Close trip
           </button>

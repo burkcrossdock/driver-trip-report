@@ -4,6 +4,7 @@ import { useState } from "react";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { compressImage } from "@/lib/compress";
 import { formatMiles, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
+import { odometerInput, readOdometer } from "@/lib/odometer";
 import type { DriverTrip } from "@/lib/types";
 
 type DraftReceipt = {
@@ -87,11 +88,12 @@ export function CloseTrip({
       setError("End date can't be before the start date.");
       return;
     }
-    if (!/^\d{1,7}$/.test(miles.trim())) {
+    const endingMiles = readOdometer(miles);
+    if (endingMiles == null) {
       setError("Enter the ending miles.");
       return;
     }
-    if (Number(miles.trim()) < trip.startOdometer) {
+    if (endingMiles < trip.startOdometer) {
       setError("Ending miles can't be less than starting miles.");
       return;
     }
@@ -108,7 +110,7 @@ export function CloseTrip({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           endDate,
-          endOdometer: Number(miles.trim()),
+          endOdometer: readOdometer(miles),
           endPhoto: photo,
           notes,
           receipts: receipts.map((receipt) => ({
@@ -133,7 +135,8 @@ export function CloseTrip({
     }
   }
 
-  const totalMiles = /^\d+$/.test(miles.trim()) ? Number(miles.trim()) - trip.startOdometer : null;
+  const endingMiles = readOdometer(miles);
+  const totalMiles = endingMiles == null ? null : endingMiles - trip.startOdometer;
 
   return (
     <div className="panel">
@@ -149,7 +152,7 @@ export function CloseTrip({
             <p>Truck {trip.truckNumber}</p>
             <p>{prettyDate(trip.startDate)} – {prettyDate(endDate)}</p>
             <p>Start miles {formatMiles(trip.startOdometer)}</p>
-            <p>End miles {formatMiles(Number(miles.trim()))}</p>
+            <p>End miles {formatMiles(endingMiles ?? 0)}</p>
             {totalMiles != null ? <p><strong>{formatMiles(totalMiles)} miles</strong></p> : null}
             <h3>Stops</h3>
             {trip.stops.length === 0 ? <p className="muted">No stops.</p> : null}
@@ -176,7 +179,7 @@ export function CloseTrip({
             </label>
             <label className="field">
               <span className="label">Ending miles</span>
-              <input className="input" inputMode="numeric" value={miles} onChange={(event) => setMiles(event.target.value)} placeholder="Odometer" />
+              <input className="input" type="text" inputMode="numeric" value={miles} onChange={(event) => setMiles(odometerInput(event.target.value))} placeholder="Odometer" />
             </label>
             <p className="muted">Started at {formatMiles(trip.startOdometer)} miles.</p>
             <div className="field">

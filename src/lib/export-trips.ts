@@ -58,5 +58,9 @@ export function publicTrip(row: ExportedTrip) {
       category: receipt.category,
       amount: receipt.amount,
     })),
+    adjustments: row.trip.adjustments.map((item) => ({
+      description: item.description,
+      amount: item.amount,
+    })),
   };
 }

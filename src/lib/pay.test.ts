@@ -35,14 +35,93 @@ test("the first pickup and first delivery on each side are free", () => {
   assert.equal(result.stopPay, 0);
 });
 
-test("stops outside California and Texas are paid", () => {
+test("each state stretch, including states other than California and Texas, gets one free pickup and one free delivery", () => {
   const result = calculateStopPay([
     ...example,
     { state: "AZ", stopType: "pickup", position: 8 },
-    { state: "NM", stopType: "delivery", position: 9 },
+    { state: "AZ", stopType: "pickup", position: 9 },
+    { state: "NM", stopType: "delivery", position: 10 },
   ]);
+  assert.equal(result.paidStops, 4);
+  assert.equal(result.stopPay, 100);
+  assert.equal(result.stopResults[7]?.paid, false);
+  assert.equal(result.stopResults[8]?.paid, true);
+  assert.equal(result.stopResults[9]?.paid, false);
+});
+
+const juanStops = [
+  { state: "TX", stopType: "delivery" as const, position: 1 },
+  { state: "TX", stopType: "delivery" as const, position: 2 },
+  { state: "TX", stopType: "pickup" as const, position: 3 },
+  { state: "CA", stopType: "delivery" as const, position: 4 },
+  { state: "CA", stopType: "pickup" as const, position: 5 },
+  { state: "CA", stopType: "delivery" as const, position: 6 },
+  { state: "CA", stopType: "pickup" as const, position: 7 },
+  { state: "CA", stopType: "delivery" as const, position: 8 },
+  { state: "TX", stopType: "delivery" as const, position: 9 },
+  { state: "TX", stopType: "delivery" as const, position: 10 },
+  { state: "TX", stopType: "pickup" as const, position: 11 },
+];
+
+test("re-entering a state starts a new free pickup and free delivery", () => {
+  const result = calculateStopPay(juanStops);
   assert.equal(result.paidStops, 5);
   assert.equal(result.stopPay, 125);
+  assert.deepEqual(
+    result.stopResults.map((stop) => stop.paid),
+    [false, true, false, false, false, true, true, true, false, true, false],
+  );
+  assert.equal(result.stopResults[1]?.reason, "Extra Texas delivery");
+  assert.equal(result.stopResults[8]?.reason, "First Texas delivery is free");
+  assert.ok(result.lines.some((line) => line.startsWith("Texas stretch 1:")));
+  assert.ok(result.lines.some((line) => line.startsWith("Texas stretch 2:")));
+});
+
+test("Juan's 4,957 miles at $0.65 plus five paid stops is $3,347.05", () => {
+  const pay = settlement({
+    startDate: "2026-11-28",
+    endDate: "2026-12-04",
+    startOdometer: 227415,
+    endOdometer: 232372,
+    payRate: 0.65,
+    stops: juanStops,
+    receiptAmounts: [],
+    tips: 0,
+    paidStopCountOverride: null,
+    stopPayOverride: null,
+    reimburseOverride: null,
+  });
+  assert.equal(pay.totalMiles, 4957);
+  assert.equal(pay.perMile, 3222.05);
+  assert.equal(pay.stopPay, 125);
+  assert.equal(pay.taxableIncome, 3347.05);
+  assert.equal(pay.totalPay, 3347.05);
+  const withDeduction = settlement({
+    startDate: "2026-11-28",
+    endDate: "2026-12-04",
+    startOdometer: 227415,
+    endOdometer: 232372,
+    payRate: 0.65,
+    stops: juanStops,
+    receiptAmounts: [],
+    tips: 0,
+    paidStopCountOverride: null,
+    stopPayOverride: null,
+    reimburseOverride: null,
+    adjustments: [{ description: "advance deduction", amount: -50 }],
+  });
+  assert.equal(withDeduction.adjustmentTotal, -50);
+  assert.equal(withDeduction.totalPay, 3297.05);
+  assert.equal(sheetRecord({
+    startDate: "2026-11-28",
+    endDate: "2026-12-04",
+    driverName: "Sample Driver",
+    startOdometer: 227415,
+    endOdometer: 232372,
+    payRate: 0.65,
+    paidOn: null,
+    paidVia: null,
+  }, withDeduction).ADJUSTMENTS, "-50.00");
 });
 
 test("full state names and lowercase codes count toward that side", () => {

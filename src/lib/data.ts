@@ -303,7 +303,13 @@ function tripFilter(query: TripQuery) {
   return { where: clauses.join(" and "), params, order, limit };
 }
 
-function mapTrip(row: Row, stops: TripView["stops"], receipts: TripView["receipts"]): TripView {
+function mapTrip(
+  row: Row,
+  stops: TripView["stops"],
+  receipts: TripView["receipts"],
+  adjustments: TripView["adjustments"] = [],
+  audit: TripView["audit"] = [],
+): TripView {
   const paidVia = textOrNull(row.paid_via);
   return {
     id: text(row.id),
@@ -329,6 +335,8 @@ function mapTrip(row: Row, stops: TripView["stops"], receipts: TripView["receipt
     paidVia: paidVia === "ACH" || paidVia === "Zelle" ? paidVia : null,
     stops,
     receipts,
+    adjustments,
+    audit,
   };
 }
 
@@ -406,7 +414,57 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
     });
     receiptsByTrip.set(tripId, list);
   }
-  return trips.map((row) => mapTrip(row, stopsByTrip.get(text(row.id)) ?? [], receiptsByTrip.get(text(row.id)) ?? []));
+  const adjustments = await sql<Row>(
+    `select a.trip_id::text as trip_id, a.id::text as id, a.description, a.amount::text as amount
+     from adjustments a
+     join trips t on t.id = a.trip_id
+     join drivers d on d.id = t.driver_id
+     join trucks tr on tr.id = t.truck_id
+     where ${filter.where}
+     order by a.created_at`,
+    filter.params,
+  );
+  const auditRows = await sql<Row>(
+    `select g.trip_id::text as trip_id, g.id::text as id, g.actor, g.actor_label, g.summary,
+            to_char(g.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI') as created_at
+     from audit_log g
+     join trips t on t.id = g.trip_id
+     join drivers d on d.id = t.driver_id
+     join trucks tr on tr.id = t.truck_id
+     where ${filter.where}
+     order by g.created_at desc`,
+    filter.params,
+  );
+  const adjustmentsByTrip = new Map<string, TripView["adjustments"]>();
+  for (const row of adjustments) {
+    const tripId = text(row.trip_id);
+    const list = adjustmentsByTrip.get(tripId) ?? [];
+    list.push({ id: text(row.id), description: text(row.description), amount: num(row.amount) });
+    adjustmentsByTrip.set(tripId, list);
+  }
+  const auditByTrip = new Map<string, TripView["audit"]>();
+  for (const row of auditRows) {
+    const tripId = text(row.trip_id);
+    const list = auditByTrip.get(tripId) ?? [];
+    const actor = row.actor === "driver" ? "driver" : "admin";
+    list.push({
+      id: text(row.id),
+      actor,
+      actorLabel: text(row.actor_label),
+      summary: text(row.summary),
+      createdAt: text(row.created_at),
+    });
+    auditByTrip.set(tripId, list);
+  }
+  return trips.map((row) =>
+    mapTrip(
+      row,
+      stopsByTrip.get(text(row.id)) ?? [],
+      receiptsByTrip.get(text(row.id)) ?? [],
+      adjustmentsByTrip.get(text(row.id)) ?? [],
+      auditByTrip.get(text(row.id)) ?? [],
+    ),
+  );
 }
 
 export async function getTrip(id: string): Promise<TripView | null> {

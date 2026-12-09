@@ -35,6 +35,7 @@ export type SettlementInput = {
   paidStopCountOverride: number | null;
   stopPayOverride: number | null;
   reimburseOverride: number | null;
+  adjustments?: Array<{ description: string; amount: number }>;
 };
 
 export type Settlement = StopPayResult & {
@@ -49,6 +50,7 @@ export type Settlement = StopPayResult & {
   usingStopCountOverride: boolean;
   usingStopPayOverride: boolean;
   usingReimburseOverride: boolean;
+  adjustmentTotal: number;
 };
 
 export type SheetTrip = {
@@ -97,68 +99,59 @@ export function receiptTotal(amounts: Array<number | null>): number {
 }
 
 /**
- * On each of California and Texas, the first pickup and the first delivery
- * (in stop order) are free. Later stops on that side are $25. Stops in every
- * other state are paid.
+ * Stops are grouped, in trip order, into consecutive runs of the same state.
+ * In each run the first pickup and the first delivery are free. Every other
+ * stop in that run is $25. Entering the state again starts a new run.
  */
 export function calculateStopPay(stops: PayStop[]): StopPayResult {
   const ordered = stops.map((stop, index) => ({ stop, index }));
   ordered.sort((a, b) => (a.stop.position ?? a.index) - (b.stop.position ?? b.index) || a.index - b.index);
 
-  const seen: Record<"CA" | "TX", { pickup: number; delivery: number }> = {
-    CA: { pickup: 0, delivery: 0 },
-    TX: { pickup: 0, delivery: 0 },
-  };
-  const counts = new Map<string, { pickup: number; delivery: number }>();
   const stopResults: StopResult[] = new Array(stops.length);
+  const runs: { code: string; pickup: number; delivery: number }[] = [];
+  let runCode = "";
+  let seen = { pickup: 0, delivery: 0 };
 
   for (const item of ordered) {
-    const code = normalizeState(item.stop.state) || item.stop.state.trim().toUpperCase();
+    const code = normalizeState(item.stop.state) || item.stop.state.trim().toUpperCase() || "??";
     const kind = item.stop.stopType;
-    const bucket = counts.get(code) ?? { pickup: 0, delivery: 0 };
-    bucket[kind] += 1;
-    counts.set(code, bucket);
-
-    if (code === "CA" || code === "TX") {
-      seen[code][kind] += 1;
-      const paid = seen[code][kind] > 1;
-      const which = kind === "pickup" ? "pickup" : "delivery";
-      stopResults[item.index] = {
-        index: item.index,
-        paid,
-        reason: paid ? `Extra ${stateName(code)} ${which}` : `First ${stateName(code)} ${which} is free`,
-      };
-    } else {
-      stopResults[item.index] = {
-        index: item.index,
-        paid: true,
-        reason: `${stateName(code) || code} is outside California and Texas`,
-      };
+    if (code !== runCode) {
+      if (runCode) runs.push({ code: runCode, pickup: seen.pickup, delivery: seen.delivery });
+      runCode = code;
+      seen = { pickup: 0, delivery: 0 };
     }
+    seen[kind] += 1;
+    const paid = seen[kind] > 1;
+    const which = kind === "pickup" ? "pickup" : "delivery";
+    const name = stateName(code) || code;
+    stopResults[item.index] = {
+      index: item.index,
+      paid,
+      reason: paid ? `Extra ${name} ${which}` : `First ${name} ${which} is free`,
+    };
   }
+  if (runCode) runs.push({ code: runCode, pickup: seen.pickup, delivery: seen.delivery });
 
   let paidStops = 0;
   let freeStops = 0;
   for (const result of stopResults) {
-    if (result.paid) paidStops += 1;
-    else freeStops += 1;
+    if (result?.paid) paidStops += 1;
+    else if (result) freeStops += 1;
   }
 
   const lines: string[] = [
-    "On the California side and the Texas side, the first pickup and the first delivery are free. Every other stop is $25.",
+    "Each time the trip enters a state, the first pickup and the first delivery in that stretch are free. Every other stop in that stretch is $25.",
   ];
-  for (const code of ["CA", "TX"]) {
-    const bucket = counts.get(code);
-    if (!bucket || bucket.pickup + bucket.delivery === 0) continue;
-    lines.push(sideLine(stateName(code), bucket.pickup, bucket.delivery));
-  }
-  const others = [...counts.entries()].filter(([code]) => code !== "CA" && code !== "TX");
-  for (const [code, bucket] of others) {
-    const total = bucket.pickup + bucket.delivery;
-    lines.push(`${stateName(code) || code}: ${total} stop${total === 1 ? "" : "s"}, all paid.`);
-  }
-  if (others.length === 0 && !counts.has("CA") && !counts.has("TX")) {
-    lines.push("No stops on this trip.");
+  if (runs.length === 0) lines.push("No stops on this trip.");
+  const runTotals = new Map<string, number>();
+  for (const run of runs) runTotals.set(run.code, (runTotals.get(run.code) ?? 0) + 1);
+  const runSeen = new Map<string, number>();
+  for (const run of runs) {
+    const number = (runSeen.get(run.code) ?? 0) + 1;
+    runSeen.set(run.code, number);
+    const name = stateName(run.code) || run.code;
+    const title = (runTotals.get(run.code) ?? 1) > 1 ? `${name} stretch ${number}` : name;
+    lines.push(sideLine(title, run.pickup, run.delivery));
   }
   lines.push(`Paid stops: ${paidStops} × ${formatMoney(STOP_PAY_DOLLARS)} = ${formatMoney(paidStops * STOP_PAY_DOLLARS)}.`);
 
@@ -206,6 +199,8 @@ export function settlement(input: SettlementInput): Settlement {
   const tipsCents = Math.round(input.tips * 100);
   const perMileCents = Math.round(perMile * 100);
   const taxableCents = perMileCents + stopPayCents + tipsCents;
+  const adjustmentList = input.adjustments ?? [];
+  const adjustmentCents = adjustmentList.reduce((sum, item) => sum + Math.round(item.amount * 100), 0);
   const lines = [...base.lines];
   if (usingStopCountOverride) {
     lines.push(`Office override: paid stop count set to ${input.paidStopCountOverride}.`);
@@ -216,6 +211,9 @@ export function settlement(input: SettlementInput): Settlement {
   if (usingReimburseOverride) {
     lines.push(`Office override: reimbursements set to ${formatMoney(money(reimburseCents))}.`);
   }
+  for (const item of adjustmentList) {
+    lines.push(`Adjustment: ${item.description} ${formatMoney(item.amount)}.`);
+  }
   return {
     ...base,
     lines,
@@ -225,7 +223,8 @@ export function settlement(input: SettlementInput): Settlement {
     tips: money(tipsCents),
     stopPay: money(stopPayCents),
     taxableIncome: money(taxableCents),
-    totalPay: money(taxableCents + reimburseCents),
+    adjustmentTotal: money(adjustmentCents),
+    totalPay: money(taxableCents + reimburseCents + adjustmentCents),
     days: tripDays(input.startDate, input.endDate),
     paidStopsUsed,
     usingStopCountOverride,
@@ -249,6 +248,7 @@ export function sheetRecord(trip: SheetTrip, pay: Settlement): Record<SheetColum
     "PER MILE $": formatPlainMoney(pay.perMile),
     TIPS: formatPlainMoney(pay.tips),
     "TAXABLE INCOME": formatPlainMoney(pay.taxableIncome),
+    ADJUSTMENTS: formatPlainMoney(pay.adjustmentTotal),
     "TOTAL PAY": formatPlainMoney(pay.totalPay),
     "PAID BY": trip.paidOn ?? "",
     "PAID VIA": trip.paidVia ?? "",
@@ -278,6 +278,7 @@ export function settleClosedTrip(trip: {
   paidStopCountOverride: number | null;
   stopPayOverride: number | null;
   reimburseOverride: number | null;
+  adjustments?: Array<{ description: string; amount: number }>;
 }): Settlement | null {
   if (!trip.endDate || trip.endOdometer == null) return null;
   return settlement({
@@ -292,5 +293,6 @@ export function settleClosedTrip(trip: {
     paidStopCountOverride: trip.paidStopCountOverride,
     stopPayOverride: trip.stopPayOverride,
     reimburseOverride: trip.reimburseOverride,
+    adjustments: trip.adjustments,
   });
 }

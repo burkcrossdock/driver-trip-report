@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { formatMiles, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
 import { calculateStopPay, formatMoney, settleClosedTrip } from "@/lib/pay";
-import type { TripView } from "@/lib/types";
+import type { DriverRow, TripView, TruckRow } from "@/lib/types";
+import { OfficeTripTools } from "./OfficeTripTools";
 import { PhotoView } from "./PhotoView";
 
 const labels = Object.fromEntries(RECEIPT_CATEGORIES.map((item) => [item.id, item.label]));
@@ -17,9 +18,24 @@ function blankNumber(value: string): number | null | "bad" {
   return parsed;
 }
 
-export function AdminTripEditor({ trip }: { trip: TripView }) {
+export function AdminTripEditor({
+  trip,
+  drivers,
+  trucks,
+}: {
+  trip: TripView;
+  drivers: DriverRow[];
+  trucks: TruckRow[];
+}) {
   const router = useRouter();
   const rule = useMemo(() => calculateStopPay(trip.stops), [trip.stops]);
+  const [driverId, setDriverId] = useState(trip.driverId);
+  const [truckId, setTruckId] = useState(trip.truckId);
+  const [startDate, setStartDate] = useState(trip.startDate);
+  const [endDate, setEndDate] = useState(trip.endDate ?? "");
+  const [startOdometer, setStartOdometer] = useState(String(trip.startOdometer));
+  const [endOdometer, setEndOdometer] = useState(trip.endOdometer == null ? "" : String(trip.endOdometer));
+  const [confirmPaid, setConfirmPaid] = useState(false);
   const [payRate, setPayRate] = useState(String(trip.payRate));
   const [tips, setTips] = useState(trip.tips ? String(trip.tips) : "");
   const [stopCount, setStopCount] = useState(trip.paidStopCountOverride == null ? "" : String(trip.paidStopCountOverride));
@@ -41,23 +57,34 @@ export function AdminTripEditor({ trip }: { trip: TripView }) {
       return null;
     }
     if (countValue != null && !Number.isInteger(countValue)) return null;
+    const startMiles = Number(startOdometer);
+    const endMiles = endOdometer.trim() === "" ? null : Number(endOdometer);
+    if (!Number.isInteger(startMiles) || (endMiles != null && !Number.isInteger(endMiles))) return null;
     return settleClosedTrip({
       ...trip,
+      startDate,
+      endDate: endDate || null,
+      startOdometer: startMiles,
+      endOdometer: endMiles,
       payRate: rate,
       tips: tipValue ?? 0,
       paidStopCountOverride: countValue,
       stopPayOverride: stopValue,
       reimburseOverride: reimburseValue,
     });
-  }, [payRate, reimburse, stopCount, stopPay, tips, trip]);
+  }, [endDate, endOdometer, payRate, reimburse, startDate, startOdometer, stopCount, stopPay, tips, trip]);
 
   async function save() {
-    if (!preview) {
-      setError("Check the amounts. Use blank fields to keep the calculated numbers.");
+    if (endDate && endOdometer.trim() !== "" && !preview) {
+      setError("Check the dates and miles. Ending miles can't be less than the start.");
       return;
     }
     if ((paidOn === "") !== (paidVia === "")) {
       setError("Enter the paid date and choose ACH or Zelle.");
+      return;
+    }
+    if (trip.paidOn && !confirmPaid) {
+      setError("This trip is marked paid. Check the box to change it, or clear the paid mark.");
       return;
     }
     setBusy(true);
@@ -67,6 +94,13 @@ export function AdminTripEditor({ trip }: { trip: TripView }) {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
+          confirmPaid: trip.paidOn ? confirmPaid : true,
+          driverId,
+          truckId,
+          startDate,
+          endDate: endDate || null,
+          startOdometer: Number(startOdometer),
+          endOdometer: endOdometer.trim() === "" ? null : Number(endOdometer),
           payRate: Number(payRate),
           tips: tips.trim() === "" ? 0 : Number(tips),
           paidStopCountOverride: stopCount.trim() === "" ? null : Number(stopCount),
@@ -89,8 +123,6 @@ export function AdminTripEditor({ trip }: { trip: TripView }) {
       setBusy(false);
     }
   }
-
-  const closed = trip.status === "closed" && trip.endOdometer != null;
 
   return (
     <div className="stack">
@@ -143,10 +175,9 @@ export function AdminTripEditor({ trip }: { trip: TripView }) {
         ))}
       </section>
 
-      {closed && preview ? (
-        <section className="card">
-          <h2 className="card-title">Pay</h2>
-          <dl className="money">
+      <section className="card">
+          <h2 className="card-title">Trip and pay</h2>
+          {preview ? <dl className="money">
             <div><dt>Total miles</dt><dd>{formatMiles(preview.totalMiles)}</dd></div>
             <div><dt>Days, start through end</dt><dd>{preview.days}</dd></div>
             <div><dt>Per mile pay</dt><dd>{formatMoney(preview.perMile)}</dd></div>
@@ -154,10 +185,42 @@ export function AdminTripEditor({ trip }: { trip: TripView }) {
             <div><dt>Tips</dt><dd>{formatMoney(preview.tips)}</dd></div>
             <div><dt>Taxable income</dt><dd>{formatMoney(preview.taxableIncome)}</dd></div>
             <div><dt>Reimbursements</dt><dd>{formatMoney(preview.reimburse)}</dd></div>
+            <div><dt>Adjustments</dt><dd>{formatMoney(preview.adjustmentTotal)}</dd></div>
+            {trip.adjustments.map((item) => (
+              <div key={item.id}><dt>{item.description}</dt><dd>{formatMoney(item.amount)}</dd></div>
+            ))}
             <div className="total-line"><dt>Total pay</dt><dd>{formatMoney(preview.totalPay)}</dd></div>
-          </dl>
-          {preview.lines.filter((line) => line.startsWith("Office override")).map((line) => <p key={line}>{line}</p>)}
+          </dl> : <p className="muted">Miles and total pay show after an end date and ending miles are saved.</p>}
+          {preview?.lines.filter((line) => line.startsWith("Office override") || line.startsWith("Adjustment:")).map((line) => <p key={line}>{line}</p>)}
           <p className="muted">This driver's current rate is {formatMoney(trip.driverCurrentRate)} per mile. The rate below is the one saved on this trip.</p>
+          <label className="field">
+            <span className="label">Driver</span>
+            <select className="select" value={driverId} onChange={(event) => setDriverId(event.target.value)}>
+              {drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span className="label">Truck</span>
+            <select className="select" value={truckId} onChange={(event) => setTruckId(event.target.value)}>
+              {trucks.map((truck) => <option key={truck.id} value={truck.id}>{truck.number}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span className="label">Start date</span>
+            <input className="input" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">End date</span>
+            <input className="input" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">Starting miles</span>
+            <input className="input" inputMode="numeric" value={startOdometer} onChange={(event) => setStartOdometer(event.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">Ending miles</span>
+            <input className="input" inputMode="numeric" value={endOdometer} onChange={(event) => setEndOdometer(event.target.value)} placeholder="Blank while the trip is open" />
+          </label>
           <label className="field">
             <span className="label">Pay rate</span>
             <input className="input" inputMode="decimal" value={payRate} onChange={(event) => setPayRate(event.target.value)} />
@@ -200,21 +263,22 @@ export function AdminTripEditor({ trip }: { trip: TripView }) {
                 </button>
               ))}
             </div>
-            <button type="button" className="btn btn-ghost btn-block" onClick={() => { setPaidOn(""); setPaidVia(""); }}>
+            <button type="button" className="btn btn-ghost btn-block" onClick={() => { setPaidOn(""); setPaidVia(""); setConfirmPaid(true); }}>
               Clear paid
             </button>
+            {trip.paidOn ? (
+              <label className="check">
+                <input type="checkbox" checked={confirmPaid} onChange={(event) => setConfirmPaid(event.target.checked)} />
+                I need to change this paid trip
+              </label>
+            ) : null}
           </div>
           {error ? <p className="banner banner-error" role="alert">{error}</p> : null}
           <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={() => void save()}>
-            {busy ? "Saving…" : "Save pay"}
+            {busy ? "Saving…" : "Save trip"}
           </button>
         </section>
-      ) : (
-        <section className="card">
-          <p>Pay calculates when the driver closes the trip.</p>
-          {!preview && closed ? <p className="banner banner-error">Check the amounts.</p> : null}
-        </section>
-      )}
+      <OfficeTripTools trip={trip} />
     </div>
   );
 }

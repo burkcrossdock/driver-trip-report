@@ -2,6 +2,7 @@ import { requireDriver } from "@/lib/auth";
 import { createTrip, getDriverAuth, getTrip, getTruck } from "@/lib/data";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { driverView } from "@/lib/types";
+import { recordAudit } from "@/lib/office";
 import { asRecord, parseDate, parseOdometer, parsePhoto } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -30,6 +31,7 @@ export async function POST(request: Request) {
       payRate: driver.payRate,
       startPhoto,
     });
+    await recordAudit(id, { role: "driver", label: session.driverName }, "Started the trip.");
     const trip = await getTrip(id);
     if (!trip) return json({ error: "The trip did not save. Try again." }, 500);
     return json({ trip: driverView(trip) });

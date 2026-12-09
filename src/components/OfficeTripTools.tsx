@@ -1,0 +1,266 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { RECEIPT_CATEGORIES } from "@/lib/constants";
+import { compressImage } from "@/lib/compress";
+import { nowLocalInput, todayInput } from "@/lib/dates";
+import type { TripView } from "@/lib/types";
+import { StopForm, type StopDraft } from "./StopForm";
+
+async function change(tripId: string, body: Record<string, unknown>) {
+  const response = await fetch(`/api/admin/trips/${tripId}/change`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) throw new Error(data.error || "That did not save.");
+}
+
+export function OfficeTripTools({ trip }: { trip: TripView }) {
+  const router = useRouter();
+  const [confirmPaid, setConfirmPaid] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [endDate, setEndDate] = useState(trip.endDate ?? todayInput());
+  const [endMiles, setEndMiles] = useState(trip.endOdometer == null ? "" : String(trip.endOdometer));
+  const [adjustDescription, setAdjustDescription] = useState("");
+  const [adjustAmount, setAdjustAmount] = useState("");
+  const editing = trip.stops.find((stop) => stop.id === editingId) ?? null;
+
+  async function run(body: Record<string, unknown>) {
+    if (trip.paidOn && !confirmPaid) {
+      setError("This trip is marked paid. Check the box to change it, or clear the paid mark and save.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await change(trip.id, { ...body, confirmPaid });
+      setAdding(false);
+      setEditingId(null);
+      router.refresh();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "That did not save.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onPhoto(file: File | undefined, kind: "start_odometer" | "end_odometer") {
+    if (!file) return;
+    try {
+      const compressed = await compressImage(file);
+      await run({ action: "photo", kind, photo: compressed.base64 });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Couldn't read that photo.");
+    }
+  }
+
+  async function onReceipt(file: File | undefined, category: string, amount: string) {
+    if (!file) return;
+    try {
+      const compressed = await compressImage(file);
+      await run({
+        action: "add-receipt",
+        category,
+        amount: amount.trim() === "" ? null : Number(amount),
+        photo: compressed.base64,
+      });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Couldn't read that photo.");
+    }
+  }
+
+  function move(index: number, direction: -1 | 1) {
+    const ids = trip.stops.map((stop) => stop.id);
+    const target = index + direction;
+    if (target < 0 || target >= ids.length) return;
+    const [item] = ids.splice(index, 1);
+    ids.splice(target, 0, item);
+    void run({ action: "reorder", orderedIds: ids });
+  }
+
+  return (
+    <div className="stack">
+      {trip.paidOn ? (
+        <section className="card">
+          <p className="banner banner-error">
+            This trip is marked paid{trip.paidVia ? ` via ${trip.paidVia}` : ""} on {trip.paidOn}. Saving a change keeps that mark unless you clear it in the pay section.
+          </p>
+          <label className="check">
+            <input type="checkbox" checked={confirmPaid} onChange={(event) => setConfirmPaid(event.target.checked)} />
+            I need to change this paid trip
+          </label>
+        </section>
+      ) : null}
+      {error ? <p className="banner banner-error" role="alert">{error}</p> : null}
+
+      <section className="card">
+        <h2 className="card-title">Stops</h2>
+        {trip.stops.map((stop, index) => (
+          <div key={stop.id} className="stack">
+            <div className="split">
+              <strong>{stop.position}. {stop.city}, {stop.state}</strong>
+              <span className="muted">{stop.stopType === "pickup" ? "Pickup" : "Delivery"}</span>
+            </div>
+            <div className="row-actions">
+              <button type="button" className="btn btn-ghost" disabled={busy || index === 0} onClick={() => move(index, -1)}>Up</button>
+              <button type="button" className="btn btn-ghost" disabled={busy || index === trip.stops.length - 1} onClick={() => move(index, 1)}>Down</button>
+              <button type="button" className="btn btn-secondary" onClick={() => setEditingId(stop.id)}>Edit</button>
+              <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run({ action: "delete-stop", stopId: stop.id })}>Delete</button>
+            </div>
+          </div>
+        ))}
+        {editing ? (
+          <StopForm
+            key={editing.id}
+            initial={{ city: editing.city, state: editing.state, stopType: editing.stopType, occurredLocal: editing.occurredLocal }}
+            submitLabel="Save stop"
+            busy={busy}
+            error=""
+            onSubmit={async (draft: StopDraft) => {
+              await run({ action: "update-stop", stopId: editing.id, ...draft });
+            }}
+          />
+        ) : null}
+        {adding ? (
+          <StopForm
+            initial={{ city: "", state: "", stopType: "", occurredLocal: nowLocalInput() }}
+            submitLabel="Add stop"
+            busy={busy}
+            error=""
+            onSubmit={async (draft) => {
+              await run({ action: "add-stops", stops: [draft] });
+            }}
+          />
+        ) : (
+          <button type="button" className="btn btn-secondary btn-block" onClick={() => setAdding(true)}>Add a stop</button>
+        )}
+      </section>
+
+      <section className="card">
+        <h2 className="card-title">Odometer photos</h2>
+        <label className="btn btn-secondary btn-block file-label">
+          Replace starting photo
+          <input className="file-input" type="file" accept="image/*" onChange={(event) => void onPhoto(event.target.files?.[0], "start_odometer")} />
+        </label>
+        <label className="btn btn-secondary btn-block file-label">
+          Replace ending photo
+          <input className="file-input" type="file" accept="image/*" onChange={(event) => void onPhoto(event.target.files?.[0], "end_odometer")} />
+        </label>
+      </section>
+
+      <ReceiptAdder busy={busy} onAdd={onReceipt} onDelete={(receiptId) => void run({ action: "delete-receipt", receiptId })} trip={trip} />
+
+      <section className="card">
+        <h2 className="card-title">Adjustments</h2>
+        <p className="muted">Use a minus for a deduction, such as an advance. These change total pay.</p>
+        {trip.adjustments.map((item) => (
+          <div key={item.id} className="split">
+            <span>{item.description} · {item.amount < 0 ? `-$${Math.abs(item.amount).toFixed(2)}` : `$${item.amount.toFixed(2)}`}</span>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run({ action: "delete-adjustment", adjustmentId: item.id })}>Remove</button>
+          </div>
+        ))}
+        <label className="field">
+          <span className="label">Description</span>
+          <input className="input" value={adjustDescription} onChange={(event) => setAdjustDescription(event.target.value)} placeholder="Forgot stop, detention, advance" />
+        </label>
+        <label className="field">
+          <span className="label">Amount</span>
+          <input className="input" inputMode="decimal" value={adjustAmount} onChange={(event) => setAdjustAmount(event.target.value)} placeholder="-50 or 75" />
+        </label>
+        <button
+          type="button"
+          className="btn btn-secondary btn-block"
+          disabled={busy}
+          onClick={() => void run({ action: "add-adjustment", description: adjustDescription, amount: Number(adjustAmount) }).then(() => {
+            setAdjustDescription("");
+            setAdjustAmount("");
+          })}
+        >
+          Add adjustment
+        </button>
+      </section>
+
+      {trip.status === "open" ? (
+        <section className="card">
+          <h2 className="card-title">Close for the driver</h2>
+          <label className="field">
+            <span className="label">End date</span>
+            <input className="input" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />
+          </label>
+          <label className="field">
+            <span className="label">Ending miles</span>
+            <input className="input" inputMode="numeric" value={endMiles} onChange={(event) => setEndMiles(event.target.value)} />
+          </label>
+          <p className="muted">Add an ending odometer photo above if this trip does not have one yet.</p>
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            disabled={busy}
+            onClick={() => void run({ action: "close", endDate, endOdometer: Number(endMiles), notes: trip.notes })}
+          >
+            Close trip
+          </button>
+        </section>
+      ) : null}
+
+      <section className="card">
+        <h2 className="card-title">History</h2>
+        {trip.audit.length === 0 ? <p className="muted">No changes recorded yet.</p> : null}
+        {trip.audit.map((entry) => (
+          <p key={entry.id}>
+            <strong>{entry.actor === "admin" ? "Office" : entry.actorLabel}</strong>
+            {" · "}{entry.createdAt.replace("T", " ")} UTC
+            <br />
+            {entry.summary}
+          </p>
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function ReceiptAdder({
+  trip,
+  busy,
+  onAdd,
+  onDelete,
+}: {
+  trip: TripView;
+  busy: boolean;
+  onAdd: (file: File | undefined, category: string, amount: string) => Promise<void>;
+  onDelete: (receiptId: string) => void;
+}) {
+  const [category, setCategory] = useState<string>(RECEIPT_CATEGORIES[0].id);
+  const [amount, setAmount] = useState("");
+  return (
+    <section className="card">
+      <h2 className="card-title">Receipts</h2>
+      {trip.receipts.map((receipt) => (
+        <div key={receipt.id} className="split">
+          <span>{receipt.category.replaceAll("_", " ")}{receipt.amount != null ? ` · $${receipt.amount.toFixed(2)}` : ""}</span>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => onDelete(receipt.id)}>Delete</button>
+        </div>
+      ))}
+      <label className="field">
+        <span className="label">Type</span>
+        <select className="select" value={category} onChange={(event) => setCategory(event.target.value)}>
+          {RECEIPT_CATEGORIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+      </label>
+      <label className="field">
+        <span className="label">Amount, optional</span>
+        <input className="input" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+      </label>
+      <label className="btn btn-secondary btn-block file-label">
+        Add receipt photo
+        <input className="file-input" type="file" accept="image/*" onChange={(event) => void onAdd(event.target.files?.[0], category, amount)} />
+      </label>
+    </section>
+  );
+}

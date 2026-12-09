@@ -1,5 +1,6 @@
 import { requireDriver } from "@/lib/auth";
 import { deleteStop, getTrip, updateStop } from "@/lib/data";
+import { recordAudit } from "@/lib/office";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { driverView } from "@/lib/types";
 import { asRecord, parseCity, parseLocalDateTime, parseState, parseStopType } from "@/lib/validate";
@@ -22,12 +23,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const owned = await ids(request, context);
     if (owned instanceof Response) return owned;
     const body = asRecord(await readBody(request));
-    await updateStop(owned.trip.id, owned.session.driverId, owned.stopId, {
+    const stop = {
       city: parseCity(body.city),
       state: parseState(body.state),
       stopType: parseStopType(body.stopType),
       occurredLocal: parseLocalDateTime(body.occurredLocal),
-    });
+    };
+    await updateStop(owned.trip.id, owned.session.driverId, owned.stopId, stop);
+    await recordAudit(owned.trip.id, { role: "driver", label: owned.session.driverName }, `Edited stop: ${stop.city}, ${stop.state} ${stop.stopType}.`);
     const trip = await getTrip(owned.trip.id);
     return json({ trip: trip ? driverView(trip) : null });
   } catch (error) {
@@ -40,6 +43,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     const owned = await ids(request, context);
     if (owned instanceof Response) return owned;
     await deleteStop(owned.trip.id, owned.session.driverId, owned.stopId);
+    await recordAudit(owned.trip.id, { role: "driver", label: owned.session.driverName }, "Deleted a stop.");
     const trip = await getTrip(owned.trip.id);
     return json({ trip: trip ? driverView(trip) : null });
   } catch (error) {

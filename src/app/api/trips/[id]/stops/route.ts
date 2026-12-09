@@ -1,5 +1,6 @@
 import { requireDriver } from "@/lib/auth";
 import { addStops, getTrip } from "@/lib/data";
+import { recordAudit } from "@/lib/office";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { driverView } from "@/lib/types";
 import { asRecord, parseCity, parseLocalDateTime, parseState, parseStopType } from "@/lib/validate";
@@ -35,6 +36,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       };
     });
     await addStops(owned.trip.id, owned.session.driverId, stops);
+    await recordAudit(owned.trip.id, { role: "driver", label: owned.session.driverName }, `Added ${stops.length} stop${stops.length === 1 ? "" : "s"}.`);
     const trip = await getTrip(owned.trip.id);
     return json({ trip: trip ? driverView(trip) : null });
   } catch (error) {

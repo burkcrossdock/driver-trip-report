@@ -38,6 +38,7 @@ export const SHEET_COLUMNS = [
   "PER MILE $",
   "TIPS",
   "TAXABLE INCOME",
+  "ADJUSTMENTS",
   "TOTAL PAY",
   "PAID BY",
   "PAID VIA",

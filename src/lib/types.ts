@@ -14,6 +14,20 @@ export type ReceiptView = {
   photoId: string | null;
 };
 
+export type AdjustmentView = {
+  id: string;
+  description: string;
+  amount: number;
+};
+
+export type AuditView = {
+  id: string;
+  actor: "admin" | "driver";
+  actorLabel: string;
+  summary: string;
+  createdAt: string;
+};
+
 export type TripView = {
   id: string;
   status: "open" | "closed";
@@ -38,6 +52,8 @@ export type TripView = {
   paidVia: "ACH" | "Zelle" | null;
   stops: StopView[];
   receipts: ReceiptView[];
+  adjustments: AdjustmentView[];
+  audit: AuditView[];
 };
 
 export type DriverTrip = {

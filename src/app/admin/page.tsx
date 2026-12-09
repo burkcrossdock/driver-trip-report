@@ -1,4 +1,5 @@
 import { AdminLogin } from "@/components/AdminLogin";
+import { OfficeCreateTrip } from "@/components/OfficeCreateTrip";
 import { OfficeNav } from "@/components/OfficeNav";
 import { Shell } from "@/components/Shell";
 import { SignOutButton } from "@/components/SignOutButton";
@@ -38,6 +39,7 @@ export default async function AdminPage({
   return (
     <Shell wide title="Trips" subtitle="Office" action={<SignOutButton to="/admin" />}>
       <OfficeNav current="trips" exportHref={exportHref} />
+      <OfficeCreateTrip drivers={drivers} trucks={trucks} />
       <form className="card filters" method="get">
         <label className="field">
           <span className="label">Driver</span>

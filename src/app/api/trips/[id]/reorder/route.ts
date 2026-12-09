@@ -1,5 +1,6 @@
 import { requireDriver } from "@/lib/auth";
 import { getTrip, reorderStops } from "@/lib/data";
+import { recordAudit } from "@/lib/office";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { driverView } from "@/lib/types";
 import { asRecord } from "@/lib/validate";
@@ -20,6 +21,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       throw new HttpError(400, "The stop list changed. Reload and try again.");
     }
     await reorderStops(id, session.driverId, body.orderedIds);
+    await recordAudit(id, { role: "driver", label: session.driverName }, "Reordered the stops.");
     const updated = await getTrip(id);
     return json({ trip: updated ? driverView(updated) : null });
   } catch (error) {

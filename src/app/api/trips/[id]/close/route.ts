@@ -1,5 +1,6 @@
 import { requireDriver } from "@/lib/auth";
 import { closeTrip, getTrip } from "@/lib/data";
+import { recordAudit } from "@/lib/office";
 import { MAX_RECEIPTS } from "@/lib/constants";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { driverView } from "@/lib/types";
@@ -41,6 +42,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       };
     });
     await closeTrip(id, session.driverId, { endDate, endOdometer, endPhoto, notes, receipts });
+    await recordAudit(id, { role: "driver", label: session.driverName }, `Closed the trip at ${endOdometer} miles.`);
     const updated = await getTrip(id);
     return json({ trip: updated ? driverView(updated) : null });
   } catch (error) {

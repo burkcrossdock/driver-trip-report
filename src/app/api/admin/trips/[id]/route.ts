@@ -1,9 +1,9 @@
 import { requireAdmin } from "@/lib/auth";
-import { getTrip, updateTripOffice } from "@/lib/data";
+import { getTrip } from "@/lib/data";
+import { officeUpdateFields } from "@/lib/office";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { settleClosedTrip } from "@/lib/pay";
-import { asRecord, parseNotes, parseOptionalInt, parseOptionalMoney, parsePaidVia, parseRate } from "@/lib/validate";
-import { parseDate } from "@/lib/validate";
+import { asRecord, parseDate, parseNotes, parseOdometer, parseOptionalInt, parseOptionalMoney, parsePaidVia, parseRate } from "@/lib/validate";
 
 export const runtime = "nodejs";
 
@@ -35,7 +35,23 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if ((paidOn == null) !== (paidVia == null)) {
       throw new HttpError(400, "Enter the paid date and choose ACH or Zelle.");
     }
-    await updateTripOffice(id, {
+    const driverId = typeof body.driverId === "string" && isUuid(body.driverId) ? body.driverId : existing.driverId;
+    const truckId = typeof body.truckId === "string" && isUuid(body.truckId) ? body.truckId : existing.truckId;
+    const startDate = body.startDate == null || body.startDate === "" ? existing.startDate : parseDate(body.startDate, "the start date");
+    const endDate = body.endDate == null || body.endDate === "" ? null : parseDate(body.endDate, "the end date");
+    const startOdometer = body.startOdometer == null || body.startOdometer === ""
+      ? existing.startOdometer
+      : parseOdometer(body.startOdometer, "the starting miles");
+    const endOdometer = body.endOdometer == null || body.endOdometer === ""
+      ? null
+      : parseOdometer(body.endOdometer, "the ending miles");
+    await officeUpdateFields(id, { role: "admin", label: "Office" }, body.confirmPaid === true, {
+      driverId,
+      truckId,
+      startDate,
+      endDate,
+      startOdometer,
+      endOdometer,
       payRate: parseRate(body.payRate),
       tips: parseOptionalMoney(body.tips, "tips") ?? 0,
       paidStopCountOverride: parseOptionalInt(body.paidStopCountOverride, "Paid stop count", 500),

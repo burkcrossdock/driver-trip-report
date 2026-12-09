@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMiles, prettyDate, prettyWhen } from "@/lib/dates";
+import { calculateStopPay } from "@/lib/pay";
 import { nowLocalInput } from "@/lib/dates";
 import type { DriverTrip } from "@/lib/types";
 import { PhotoView } from "./PhotoView";
@@ -14,6 +15,17 @@ import { CloseTrip } from "./CloseTrip";
 export function TripScreen({ trip }: { trip: DriverTrip }) {
   const router = useRouter();
   const locked = trip.status === "closed";
+  const stopPay = useMemo(
+    () =>
+      calculateStopPay(
+        trip.stops.map((stop) => ({
+          state: stop.state,
+          stopType: stop.stopType,
+          position: stop.position,
+        })),
+      ),
+    [trip.stops],
+  );
   const [panel, setPanel] = useState<"add" | "edit" | "close" | null>(null);
   const [editing, setEditing] = useState<DriverTrip["stops"][number] | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -102,6 +114,10 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
                 <span className={stop.stopType === "pickup" ? "badge badge-pu" : "badge badge-del"}>
                   {stop.stopType === "pickup" ? "Pickup" : "Delivery"}
                 </span>
+                <span className={stopPay.stopResults[index]?.paid ? "badge badge-paid" : "badge badge-free"}>
+                  {stopPay.stopResults[index]?.paid ? "$25" : "Free"}
+                </span>
+                <span className="muted">{stopPay.stopResults[index]?.reason}</span>
                 <span className="muted">{prettyWhen(stop.occurredLocal)}</span>
               </div>
             </div>

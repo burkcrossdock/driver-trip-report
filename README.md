@@ -44,11 +44,13 @@ There is no session secret. A sign-in creates a random token, stores only its SH
 4. Tell each driver their PIN. The phone stays signed in for 60 days.
 5. Five wrong PINs lock that driver for 15 minutes. The office password uses the same rule. Clear a driver lock from their card.
 
+The office can edit any trip, including a closed or paid one. A paid trip shows a warning and needs a confirmation checkbox. Clear the paid mark to un-pay it. The office can also create a trip for a driver, add or replace photos and receipts, add an adjustment, and close the trip. Every change is listed in the trip history as Office or the driver's name.
+
 ## Pay
 
 Miles are ending odometer minus starting odometer. Mileage pay is miles times the rate saved on the trip (the driver's rate when the trip started, default $0.65).
 
-Stop pay is $25 per paid stop. On the California side, the first pickup and the first delivery are free. On the Texas side, the first pickup and the first delivery are free. Those are counted separately, in stop order. Every other stop, including stops in any other state, is paid.
+Stop pay is $25 per paid stop. Stops are grouped, in order, into consecutive runs of the same state. In each run, the first pickup and the first delivery are free. Every other stop in that run is $25. Coming back to a state later starts a new run, with a new free pickup and a new free delivery. The same rule applies in every state, not only California and Texas.
 
 Example: CA has 1 pickup and 2 deliveries, TX has 2 pickups and 2 deliveries. That is 3 paid stops, $75.
 
@@ -62,7 +64,9 @@ DAYS in the export is the calendar span from the start date through the end date
 
 Closed trips download as CSV from the office Trips screen. Columns:
 
-`TRIP START, TRIP END, DAYS, DRIVER, MILES START, MILES END, TOTAL MILES, PAY RATE, REIMBURSE, STOP PAY, PER MILE $, TIPS, TAXABLE INCOME, TOTAL PAY, PAID BY, PAID VIA`
+`TRIP START, TRIP END, DAYS, DRIVER, MILES START, MILES END, TOTAL MILES, PAY RATE, REIMBURSE, STOP PAY, PER MILE $, TIPS, TAXABLE INCOME, ADJUSTMENTS, TOTAL PAY, PAID BY, PAID VIA`
+
+ADJUSTMENTS is the sum of office line items (a detention or a forgotten stop is positive; an advance is negative). That sum is included in TOTAL PAY. The JSON feed also lists each adjustment.
 
 `GET /api/v1/closed-trips` returns the same numbers as JSON. Send `Authorization: Bearer <ADMIN_API_KEY>`. Optional query params: `from`, `to` (`YYYY-MM-DD`), `driver` (id or exact name), `truck` (id or number). Each trip includes a `sheet` object with those column names.
 

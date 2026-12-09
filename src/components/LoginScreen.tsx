@@ -52,7 +52,7 @@ export function LoginScreen({ drivers }: { drivers: Driver[] }) {
   }
 
   return (
-    <Shell title="Driver Trip Report" subtitle="Southern California and Dallas">
+    <Shell title="Driver Trip Report">
       {driver ? (
         <section className="card">
           <p className="kicker">PIN</p>

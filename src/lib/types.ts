@@ -109,6 +109,7 @@ export type DriverRow = {
   payRate: number;
   active: boolean;
   hasPin: boolean;
+  phone: string | null;
   lockedUntil: string | null;
 };
 

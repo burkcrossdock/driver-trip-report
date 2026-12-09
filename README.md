@@ -39,7 +39,7 @@ There is no session secret. A sign-in creates a random token, stores only its SH
 ## Office setup
 
 1. Set `ADMIN_PASSWORD` and open `/admin`.
-2. Open Drivers and add each driver: name, pay rate (default $0.65), and a 4-digit PIN. The app stores a scrypt hash, never the PIN. A driver with no PIN cannot sign in.
+2. Open Drivers and add each driver: name, cell phone, pay rate (default $0.65), and a 4-digit PIN. The app stores a scrypt hash, never the PIN. A driver with no PIN or no phone cannot sign in. Drivers sign in with that phone number and PIN. The login screen does not list names.
 3. Open Trucks and add the truck numbers.
 4. Tell each driver their PIN. The phone stays signed in for 60 days.
 5. Five wrong PINs lock that driver for 15 minutes. The office password uses the same rule. Clear a driver lock from their card.

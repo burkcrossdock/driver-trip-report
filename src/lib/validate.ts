@@ -1,5 +1,6 @@
 import { RECEIPT_CATEGORIES, type ReceiptCategory } from "./constants";
 import { HttpError } from "./http";
+import { normalizePhone } from "./phone";
 import { normalizeState } from "./states";
 
 const CATEGORIES = new Set<string>(RECEIPT_CATEGORIES.map((category) => category.id));
@@ -16,6 +17,14 @@ export function parsePin(value: unknown): string {
     throw new HttpError(400, "PIN must be 4 digits.");
   }
   return value;
+}
+
+export function parseOptionalPhone(value: unknown): string | null {
+  if (value == null || (typeof value === "string" && value.trim() === "")) return null;
+  if (typeof value !== "string") throw new HttpError(400, "Enter a 10-digit cell phone number.");
+  const phone = normalizePhone(value);
+  if (!phone) throw new HttpError(400, "Enter a 10-digit cell phone number.");
+  return phone;
 }
 
 export function parsePersonName(value: unknown): string {

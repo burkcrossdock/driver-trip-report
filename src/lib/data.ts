@@ -73,6 +73,7 @@ function dbCode(error: unknown): string {
 export function rethrowDb(error: unknown): never {
   const message = error instanceof Error ? error.message : "";
   if (dbCode(error) === "23505" || /duplicate key|unique/i.test(message)) {
+    if (/phone/i.test(message)) throw new HttpError(400, "That phone number is already on an active driver.");
     if (/truck|number/i.test(message)) throw new HttpError(400, "That truck number is already on the list.");
     if (/driver|name/i.test(message)) throw new HttpError(400, "That driver is already on the list.");
     if (/open|trips_one_open/i.test(message)) {
@@ -88,6 +89,7 @@ export type DriverAuth = {
   name: string;
   active: boolean;
   pinHash: string | null;
+  phone: string | null;
   lockedUntil: string | null;
   payRate: number;
 };
@@ -101,24 +103,34 @@ export async function listActiveDrivers(): Promise<{ id: string; name: string }[
 
 export async function listDrivers(): Promise<DriverRow[]> {
   const rows = await sql<Row>(
-    `select id::text as id, name, pay_rate::text as pay_rate, active,
+    `select id::text as id, name, phone, pay_rate::text as pay_rate, active,
             pin_hash is not null as has_pin, locked_until
      from drivers
      order by active desc, name`,
   );
-  return rows.map((row) => ({
-    id: text(row.id),
-    name: text(row.name),
-    payRate: num(row.pay_rate, 0.65),
-    active: flag(row.active),
-    hasPin: flag(row.has_pin),
-    lockedUntil: futureIso(row.locked_until),
-  }));
+  const locks = await sql<Row>(
+    `select subject, locked_until from login_attempts
+     where kind = 'phone' and locked_until > now()`,
+  );
+  const lockedPhones = new Map<string, string | null>();
+  for (const lock of locks) lockedPhones.set(text(lock.subject), futureIso(lock.locked_until));
+  return rows.map((row) => {
+    const phone = textOrNull(row.phone);
+    return {
+      id: text(row.id),
+      name: text(row.name),
+      phone,
+      payRate: num(row.pay_rate, 0.65),
+      active: flag(row.active),
+      hasPin: flag(row.has_pin),
+      lockedUntil: (phone ? lockedPhones.get(phone) : null) ?? futureIso(row.locked_until),
+    };
+  });
 }
 
 export async function getDriverAuth(id: string): Promise<DriverAuth | null> {
   const rows = await sql<Row>(
-    `select id::text as id, name, active, pin_hash, locked_until, pay_rate::text as pay_rate
+    `select id::text as id, name, phone, active, pin_hash, locked_until, pay_rate::text as pay_rate
      from drivers where id = $1`,
     [id],
   );
@@ -129,6 +141,7 @@ export async function getDriverAuth(id: string): Promise<DriverAuth | null> {
     name: text(row.name),
     active: flag(row.active),
     pinHash: textOrNull(row.pin_hash),
+    phone: textOrNull(row.phone),
     lockedUntil: futureIso(row.locked_until),
     payRate: num(row.pay_rate, 0.65),
   };
@@ -164,11 +177,72 @@ export async function resetPinFailures(id: string) {
   await sql(`update drivers set failed_attempts = 0, locked_until = null where id = $1`, [id]);
 }
 
-export async function createDriver(input: { name: string; payRate: number; pinHash: string | null }) {
+export async function clearPhoneLoginLock(phone: string) {
+  await sql(`delete from login_attempts where kind = 'phone' and subject = $1`, [phone]);
+}
+
+export async function loginLocked(kind: "phone" | "ip", subject: string): Promise<boolean> {
+  const rows = await sql<Row>(
+    `select locked_until from login_attempts where kind = $1 and subject = $2 and locked_until > now()`,
+    [kind, subject],
+  );
+  return rows.length > 0;
+}
+
+/** Counts a failed sign-in. Returns true when this attempt starts a 15-minute lock. */
+export async function recordLoginFailure(kind: "phone" | "ip", subject: string): Promise<boolean> {
+  const key = subject.slice(0, 120);
+  return withTransaction(async (query) => {
+    const rows = await query<Row>(
+      `select failed_attempts, window_started_at, locked_until
+       from login_attempts where kind = $1 and subject = $2 for update`,
+      [kind, key],
+    );
+    const row = rows[0];
+    if (row?.locked_until && new Date(text(row.locked_until)).getTime() > Date.now()) return true;
+    const windowStarted = row?.window_started_at ? new Date(text(row.window_started_at)).getTime() : 0;
+    const inWindow = Boolean(row) && Date.now() - windowStarted < 15 * 60 * 1000;
+    const attempts = (inWindow ? num(row?.failed_attempts) : 0) + 1;
+    const locked = attempts >= 5;
+    if (!row) {
+      await query(
+        `insert into login_attempts (id, kind, subject, failed_attempts, window_started_at, locked_until)
+         values ($1, $2, $3, $4, now(), case when $5::boolean then now() + interval '15 minutes' else null end)`,
+        [crypto.randomUUID(), kind, key, locked ? 0 : attempts, locked],
+      );
+    } else {
+      await query(
+        `update login_attempts
+         set failed_attempts = $3,
+             window_started_at = case when $4::boolean then now() else window_started_at end,
+             locked_until = case when $5::boolean then now() + interval '15 minutes' else null end
+         where kind = $1 and subject = $2`,
+        [kind, key, locked ? 0 : attempts, !inWindow, locked],
+      );
+    }
+    return locked;
+  });
+}
+
+export async function clearLoginFailures(kind: "phone" | "ip", subject: string) {
+  await sql(`delete from login_attempts where kind = $1 and subject = $2`, [kind, subject.slice(0, 120)]);
+}
+
+export async function listDriversForLogin(): Promise<{ id: string; active: boolean; phone: string | null; pinHash: string | null }[]> {
+  const rows = await sql<Row>(`select id::text as id, active, phone, pin_hash from drivers`);
+  return rows.map((row) => ({
+    id: text(row.id),
+    active: flag(row.active),
+    phone: textOrNull(row.phone),
+    pinHash: textOrNull(row.pin_hash),
+  }));
+}
+
+export async function createDriver(input: { name: string; payRate: number; pinHash: string | null; phone: string | null }) {
   try {
     await sql(
-      `insert into drivers (id, name, pay_rate, pin_hash) values ($1, $2, $3, $4)`,
-      [crypto.randomUUID(), input.name, input.payRate, input.pinHash],
+      `insert into drivers (id, name, pay_rate, pin_hash, phone) values ($1, $2, $3, $4, $5)`,
+      [crypto.randomUUID(), input.name, input.payRate, input.pinHash, input.phone],
     );
   } catch (error) {
     rethrowDb(error);
@@ -177,7 +251,7 @@ export async function createDriver(input: { name: string; payRate: number; pinHa
 
 export async function updateDriver(
   id: string,
-  input: { name: string; payRate: number; active: boolean; pinHash?: string | null; unlock?: boolean },
+  input: { name: string; payRate: number; active: boolean; pinHash?: string | null; phone: string | null; unlock?: boolean },
 ) {
   try {
     const rows = await sql(
@@ -185,12 +259,13 @@ export async function updateDriver(
        set name = $2,
            pay_rate = $3,
            active = $4,
-           pin_hash = case when $5::boolean then $6::text else pin_hash end,
-           failed_attempts = case when $5::boolean or $7::boolean then 0 else failed_attempts end,
-           locked_until = case when $5::boolean or $7::boolean then null else locked_until end
+           phone = $5,
+           pin_hash = case when $6::boolean then $7::text else pin_hash end,
+           failed_attempts = case when $6::boolean or $8::boolean then 0 else failed_attempts end,
+           locked_until = case when $6::boolean or $8::boolean then null else locked_until end
        where id = $1
        returning id::text`,
-      [id, input.name, input.payRate, input.active, input.pinHash != null, input.pinHash ?? null, input.unlock === true],
+      [id, input.name, input.payRate, input.active, input.phone, input.pinHash != null, input.pinHash ?? null, input.unlock === true],
     );
     if (rows.length === 0) throw new HttpError(404, "That driver is not on the list.");
   } catch (error) {

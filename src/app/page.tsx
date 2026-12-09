@@ -1,7 +1,7 @@
 import { DriverHome } from "@/components/DriverHome";
 import { LoginScreen } from "@/components/LoginScreen";
 import { getSession } from "@/lib/auth";
-import { listActiveDrivers, loadDriverHome } from "@/lib/data";
+import { loadDriverHome } from "@/lib/data";
 import { driverTripSummary, driverView } from "@/lib/driver-view";
 import { redirect } from "next/navigation";
 
@@ -15,10 +15,7 @@ export default async function HomePage({
   const params = await searchParams;
   const session = await getSession();
   if (session?.role === "admin") redirect("/admin");
-  if (!session) {
-    const drivers = await listActiveDrivers();
-    return <LoginScreen drivers={drivers} />;
-  }
+  if (!session) return <LoginScreen />;
   const home = await loadDriverHome(session.driverId);
   return (
     <DriverHome

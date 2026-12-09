@@ -4,6 +4,7 @@ import { recordAudit } from "@/lib/office";
 import { MAX_RECEIPTS } from "@/lib/constants";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { driverView } from "@/lib/driver-view";
+import { notifyTripClosed } from "@/lib/webhook";
 import { asRecord, parseCategory, parseDate, parseNotes, parseOdometer, parseOptionalMoney, parsePhoto } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -44,6 +45,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await closeTrip(id, session.driverId, { endDate, endOdometer, endPhoto, notes, receipts });
     await recordAudit(id, { role: "driver", label: session.driverName }, `Closed the trip at ${endOdometer} miles.`);
     const updated = await getTrip(id);
+    if (updated?.status === "closed") notifyTripClosed(updated);
     return json({ trip: updated ? driverView(updated) : null });
   } catch (error) {
     return handle(error);

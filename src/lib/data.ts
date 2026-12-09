@@ -408,6 +408,7 @@ function mapTrip(
     reimburseOverride: numOrNull(row.reimburse_override),
     paidOn: dateText(row.paid_on),
     paidVia: paidVia === "ACH" || paidVia === "Zelle" ? paidVia : null,
+    closedAt: textOrNull(row.closed_at),
     stops,
     receipts,
     adjustments,
@@ -429,7 +430,8 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
             t.notes, t.tips::text as tips,
             t.paid_stop_count_override, t.stop_pay_override::text as stop_pay_override,
             t.reimburse_override::text as reimburse_override,
-            to_char(t.paid_on, 'YYYY-MM-DD') as paid_on, t.paid_via
+            to_char(t.paid_on, 'YYYY-MM-DD') as paid_on, t.paid_via,
+            to_char(t.closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as closed_at
      from trips t
      join drivers d on d.id = t.driver_id
      join trucks tr on tr.id = t.truck_id

@@ -26,6 +26,7 @@ function trip(overrides: Partial<TripView> = {}): TripView {
     reimburseOverride: null,
     paidOn: null,
     paidVia: null,
+    closedAt: "2026-12-04T18:00:00Z",
     stops: [
       { id: "a", position: 1, occurredLocal: "2026-11-28T08:00", city: "Arlington", state: "TX", stopType: "delivery" },
     ],

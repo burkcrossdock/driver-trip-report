@@ -29,6 +29,8 @@ Do not commit those values.
 | `DATABASE_URL` | On Render | Postgres connection string. Render sets this from the database in `render.yaml`. Leave it unset for local dev. |
 | `ADMIN_PASSWORD` | For the office | Password for `/admin`. There is no default. Until it is set, the office page says sign-in is not set up. |
 | `ADMIN_API_KEY` | For the sheet feed | Bearer token for `GET /api/v1/closed-trips`. Use a long random string. Until it is set, that URL says the export is not set up. |
+| `TRIP_WEBHOOK_URL` | Optional | Where to POST when a driver closes a trip. If this or the secret is unset, the close still succeeds and nothing is sent. |
+| `TRIP_WEBHOOK_SECRET` | Optional | HMAC secret for the `X-Trip-Signature` header. |
 | `NODE_VERSION` | On Render | Set to `22` so the service uses Node 22. `package.json` also asks for `22.x`. |
 | `PORT` | Set by Render | The web process listens on `0.0.0.0:$PORT`. |
 

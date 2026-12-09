@@ -50,6 +50,7 @@ export type TripView = {
   reimburseOverride: number | null;
   paidOn: string | null;
   paidVia: "ACH" | "Zelle" | null;
+  closedAt: string | null;
   stops: StopView[];
   receipts: ReceiptView[];
   adjustments: AdjustmentView[];

@@ -1,0 +1,152 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { QUICK_STOPS } from "@/lib/constants";
+import { searchCities } from "@/lib/cities";
+import { nowLocalInput } from "@/lib/dates";
+import { US_STATES } from "@/lib/states";
+
+export type StopDraft = {
+  city: string;
+  state: string;
+  stopType: "pickup" | "delivery";
+  occurredLocal: string;
+};
+
+export function StopForm({
+  initial,
+  submitLabel,
+  busy,
+  error,
+  onSubmit,
+}: {
+  initial: { city: string; state: string; stopType: "" | "pickup" | "delivery"; occurredLocal: string };
+  submitLabel: string;
+  busy: boolean;
+  error: string;
+  onSubmit: (value: StopDraft) => Promise<void>;
+}) {
+  const [when, setWhen] = useState(initial.occurredLocal || nowLocalInput());
+  const [stopType, setStopType] = useState(initial.stopType);
+  const [city, setCity] = useState(initial.city);
+  const [state, setState] = useState(initial.state);
+  const [query, setQuery] = useState("");
+  const [customState, setCustomState] = useState("CA");
+  const [cities, setCities] = useState<string[]>([]);
+  const [cityNote, setCityNote] = useState("");
+
+  useEffect(() => {
+    let cancel = false;
+    fetch("/cities.json")
+      .then((response) => response.json())
+      .then((rows: string[]) => {
+        if (!cancel) setCities(rows);
+      })
+      .catch(() => {
+        if (!cancel) setCityNote("City list didn't load. Type the city and pick the state.");
+      });
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  const hits = useMemo(() => searchCities(cities, query), [cities, query]);
+  const picked = city && state ? `${city}, ${state}` : "";
+
+  return (
+    <form
+      className="stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!city || !state || (stopType !== "pickup" && stopType !== "delivery")) return;
+        void onSubmit({ city, state, stopType, occurredLocal: when });
+      }}
+    >
+      <label className="field">
+        <span className="label">When</span>
+        <input className="input" type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} required />
+      </label>
+      <div className="field">
+        <span className="label">Pickup or delivery</span>
+        <div className="type-grid">
+          <button type="button" className={stopType === "pickup" ? "choice choice-on" : "choice"} aria-pressed={stopType === "pickup"} onClick={() => setStopType("pickup")}>
+            Pickup
+          </button>
+          <button type="button" className={stopType === "delivery" ? "choice choice-on" : "choice"} aria-pressed={stopType === "delivery"} onClick={() => setStopType("delivery")}>
+            Delivery
+          </button>
+        </div>
+      </div>
+      <div className="field">
+        <span className="label">Regular stops</span>
+        <div className="quick-grid">
+          {QUICK_STOPS.map((stop) => (
+            <button
+              key={stop.label}
+              type="button"
+              className={city === stop.city && state === stop.state ? "choice choice-on" : "choice"}
+              onClick={() => {
+                setCity(stop.city);
+                setState(stop.state);
+              }}
+            >
+              {stop.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="field">
+        <span className="label">Or find a city</span>
+        <input className="input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Type a city" autoComplete="off" />
+      </label>
+      {cityNote ? <p className="muted">{cityNote}</p> : null}
+      {hits.length > 0 ? (
+        <div className="results">
+          {hits.map((hit) => (
+            <button
+              key={`${hit.city}|${hit.state}`}
+              type="button"
+              className="result-btn"
+              onClick={() => {
+                setCity(hit.city);
+                setState(hit.state);
+                setQuery("");
+              }}
+            >
+              {hit.city}, {hit.state}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="card">
+        <p className="label">Not in the list?</p>
+        <label className="field">
+          <span className="label">State</span>
+          <select className="select" value={customState} onChange={(event) => setCustomState(event.target.value)}>
+            {US_STATES.map((item) => (
+              <option key={item.code} value={item.code}>{item.code} — {item.name}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="btn btn-secondary btn-block"
+          onClick={() => {
+            const typed = query.trim().replace(/\s+/g, " ");
+            if (typed.length < 2) return;
+            setCity(typed);
+            setState(customState);
+            setQuery("");
+          }}
+        >
+          Use this city and state
+        </button>
+      </div>
+      <p className={picked ? "banner banner-ok" : "muted"}>{picked ? `Stop: ${picked}` : "Pick a city."}</p>
+      {error ? <p className="banner banner-error" role="alert">{error}</p> : null}
+      <button className="btn btn-primary btn-block" type="submit" disabled={busy || !picked || !stopType}>
+        {busy ? "Saving…" : submitLabel}
+      </button>
+    </form>
+  );
+}

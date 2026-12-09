@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { SHEET_COLUMNS } from "./constants";
+import { calculateStopPay, settlement, sheetRecord, toCsv } from "./pay";
+
+const example = [
+  { state: "CA", stopType: "pickup" as const, position: 1 },
+  { state: "CA", stopType: "delivery" as const, position: 2 },
+  { state: "CA", stopType: "delivery" as const, position: 3 },
+  { state: "TX", stopType: "pickup" as const, position: 4 },
+  { state: "TX", stopType: "pickup" as const, position: 5 },
+  { state: "TX", stopType: "delivery" as const, position: 6 },
+  { state: "TX", stopType: "delivery" as const, position: 7 },
+];
+
+test("CA 1 pickup + 2 deliveries and TX 2 pickups + 2 deliveries is 3 paid stops, $75", () => {
+  const result = calculateStopPay(example);
+  assert.equal(result.paidStops, 3);
+  assert.equal(result.freeStops, 4);
+  assert.equal(result.stopPay, 75);
+  assert.deepEqual(
+    result.stopResults.map((stop) => stop.paid),
+    [false, false, true, false, true, false, true],
+  );
+});
+
+test("the first pickup and first delivery on each side are free", () => {
+  const result = calculateStopPay([
+    { state: "CA", stopType: "pickup", position: 1 },
+    { state: "CA", stopType: "delivery", position: 2 },
+    { state: "TX", stopType: "pickup", position: 3 },
+    { state: "TX", stopType: "delivery", position: 4 },
+  ]);
+  assert.equal(result.paidStops, 0);
+  assert.equal(result.stopPay, 0);
+});
+
+test("stops outside California and Texas are paid", () => {
+  const result = calculateStopPay([
+    ...example,
+    { state: "AZ", stopType: "pickup", position: 8 },
+    { state: "NM", stopType: "delivery", position: 9 },
+  ]);
+  assert.equal(result.paidStops, 5);
+  assert.equal(result.stopPay, 125);
+});
+
+test("full state names and lowercase codes count toward that side", () => {
+  const result = calculateStopPay([
+    { state: "California", stopType: "pickup", position: 1 },
+    { state: "ca", stopType: "pickup", position: 2 },
+    { state: "Texas", stopType: "delivery", position: 3 },
+  ]);
+  assert.equal(result.paidStops, 1);
+  assert.equal(result.stopResults[1]?.paid, true);
+  assert.equal(result.stopResults[2]?.paid, false);
+});
+
+test("free stops follow trip order, not the order the list was typed", () => {
+  const result = calculateStopPay([
+    { state: "CA", stopType: "delivery", position: 2 },
+    { state: "CA", stopType: "pickup", position: 1 },
+    { state: "CA", stopType: "delivery", position: 3 },
+  ]);
+  assert.equal(result.paidStops, 1);
+  assert.equal(result.stopResults[0]?.paid, false);
+  assert.equal(result.stopResults[2]?.paid, true);
+});
+
+test("settlement multiplies miles by the rate and adds stop pay and receipts", () => {
+  const pay = settlement({
+    startDate: "2026-12-01",
+    endDate: "2026-12-03",
+    startOdometer: 100000,
+    endOdometer: 101000,
+    payRate: 0.65,
+    stops: example,
+    receiptAmounts: [10, 30.5, null],
+    tips: 20,
+    paidStopCountOverride: null,
+    stopPayOverride: null,
+    reimburseOverride: null,
+  });
+  assert.equal(pay.days, 3);
+  assert.equal(pay.totalMiles, 1000);
+  assert.equal(pay.perMile, 650);
+  assert.equal(pay.stopPay, 75);
+  assert.equal(pay.reimburse, 40.5);
+  assert.equal(pay.tips, 20);
+  assert.equal(pay.taxableIncome, 745);
+  assert.equal(pay.totalPay, 785.5);
+});
+
+test("a stop-count override replaces the calculated count, and a dollar override wins", () => {
+  const base = {
+    startDate: "2026-12-01",
+    endDate: "2026-12-01",
+    startOdometer: 10,
+    endOdometer: 10,
+    payRate: 0.65,
+    stops: example,
+    receiptAmounts: [5],
+    tips: 0,
+    reimburseOverride: null,
+  };
+  const counted = settlement({ ...base, paidStopCountOverride: 1, stopPayOverride: null });
+  assert.equal(counted.paidStopsUsed, 1);
+  assert.equal(counted.stopPay, 25);
+  assert.equal(counted.days, 1);
+  const dollars = settlement({ ...base, paidStopCountOverride: 1, stopPayOverride: 40 });
+  assert.equal(dollars.stopPay, 40);
+  assert.equal(dollars.usingStopPayOverride, true);
+});
+
+test("ending miles below the start are rejected", () => {
+  assert.throws(
+    () =>
+      settlement({
+        startDate: "2026-12-01",
+        endDate: "2026-12-02",
+        startOdometer: 500,
+        endOdometer: 499,
+        payRate: 0.65,
+        stops: [],
+        receiptAmounts: [],
+        tips: 0,
+        paidStopCountOverride: null,
+        stopPayOverride: null,
+        reimburseOverride: null,
+      }),
+    /Ending miles/,
+  );
+});
+
+test("csv columns match the office sheet and the example stop pay is 75.00", () => {
+  const pay = settlement({
+    startDate: "2026-12-01",
+    endDate: "2026-12-03",
+    startOdometer: 1000,
+    endOdometer: 1500,
+    payRate: 0.65,
+    stops: example,
+    receiptAmounts: [],
+    tips: 0,
+    paidStopCountOverride: null,
+    stopPayOverride: null,
+    reimburseOverride: null,
+  });
+  const row = sheetRecord(
+    {
+      startDate: "2026-12-01",
+      endDate: "2026-12-03",
+      driverName: "Bosh",
+      startOdometer: 1000,
+      endOdometer: 1500,
+      payRate: 0.65,
+      paidOn: "2026-12-05",
+      paidVia: "Zelle",
+    },
+    pay,
+  );
+  assert.deepEqual(Object.keys(row), [...SHEET_COLUMNS]);
+  assert.equal(row["STOP PAY"], "75.00");
+  assert.equal(row["PER MILE $"], "325.00");
+  assert.equal(row["TOTAL MILES"], 500);
+  assert.equal(row["PAID VIA"], "Zelle");
+  const csv = toCsv([row]);
+  assert.ok(csv.includes(SHEET_COLUMNS.join(",")));
+  assert.ok(csv.includes("Bosh"));
+});

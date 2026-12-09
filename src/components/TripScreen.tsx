@@ -1,0 +1,184 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { formatMiles, prettyDate, prettyWhen } from "@/lib/dates";
+import { nowLocalInput } from "@/lib/dates";
+import type { DriverTrip } from "@/lib/types";
+import { PhotoView } from "./PhotoView";
+import { Shell } from "./Shell";
+import { SignOutButton } from "./SignOutButton";
+import { StopForm, type StopDraft } from "./StopForm";
+import { CloseTrip } from "./CloseTrip";
+
+export function TripScreen({ trip }: { trip: DriverTrip }) {
+  const router = useRouter();
+  const locked = trip.status === "closed";
+  const [panel, setPanel] = useState<"add" | "edit" | "close" | null>(null);
+  const [editing, setEditing] = useState<DriverTrip["stops"][number] | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [savedNote, setSavedNote] = useState("");
+  const [formKey, setFormKey] = useState(0);
+  const [lastType, setLastType] = useState<"" | "pickup" | "delivery">("");
+
+  async function send(url: string, method: string, body?: unknown) {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(url, {
+        method,
+        headers: body === undefined ? undefined : { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (response.status === 401) {
+        window.location.href = "/";
+        return false;
+      }
+      if (!response.ok) {
+        setError(data.error || "That did not save. Try again.");
+        return false;
+      }
+      router.refresh();
+      return true;
+    } catch {
+      setError("Couldn't reach the office. Try again.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveStop(draft: StopDraft) {
+    const ok = editing
+      ? await send(`/api/trips/${trip.id}/stops/${editing.id}`, "PATCH", draft)
+      : await send(`/api/trips/${trip.id}/stops`, "POST", { stops: [draft] });
+    if (!ok) return;
+    if (editing) {
+      setPanel(null);
+      setEditing(null);
+      return;
+    }
+    setLastType(draft.stopType);
+    setSavedNote("Stop saved. Add another, or go back.");
+    setFormKey((value) => value + 1);
+  }
+
+  async function move(index: number, direction: -1 | 1) {
+    const next = trip.stops.map((stop) => stop.id);
+    const target = index + direction;
+    if (target < 0 || target >= next.length) return;
+    const [item] = next.splice(index, 1);
+    next.splice(target, 0, item);
+    await send(`/api/trips/${trip.id}/reorder`, "POST", { orderedIds: next });
+  }
+
+  return (
+    <Shell
+      title={`Truck ${trip.truckNumber}`}
+      subtitle={locked ? "Closed trip" : "Open trip"}
+      action={<SignOutButton />}
+    >
+      <a className="btn btn-ghost btn-block" href="/">Home</a>
+      {locked ? <p className="banner banner-ok">This trip is closed. Dan has it.</p> : null}
+      {error && panel === null ? <p className="banner banner-error" role="alert">{error}</p> : null}
+      <section className="card">
+        <p>Started {prettyDate(trip.startDate)} · {formatMiles(trip.startOdometer)} miles</p>
+        {trip.endDate ? <p>Ended {prettyDate(trip.endDate)} · {formatMiles(trip.endOdometer ?? 0)} miles</p> : null}
+        {trip.startPhotoId ? <PhotoView id={trip.startPhotoId} alt="Starting odometer" /> : null}
+        {trip.endPhotoId ? <PhotoView id={trip.endPhotoId} alt="Ending odometer" /> : null}
+        {trip.notes ? <p>Notes: {trip.notes}</p> : null}
+      </section>
+      <section className="stack">
+        <h2 className="card-title">Stops</h2>
+        {trip.stops.length === 0 ? <p className="muted">No stops yet.</p> : null}
+        {trip.stops.map((stop, index) => (
+          <article key={stop.id} className="card stop">
+            <div className="split">
+              <div className="stop-main">
+                <strong>{stop.position}. {stop.city}, {stop.state}</strong>
+                <span className={stop.stopType === "pickup" ? "badge badge-pu" : "badge badge-del"}>
+                  {stop.stopType === "pickup" ? "Pickup" : "Delivery"}
+                </span>
+                <span className="muted">{prettyWhen(stop.occurredLocal)}</span>
+              </div>
+            </div>
+            {locked ? null : (
+              <div className="row-actions">
+                <button type="button" className="btn btn-ghost" disabled={busy || index === 0} onClick={() => void move(index, -1)}>Up</button>
+                <button type="button" className="btn btn-ghost" disabled={busy || index === trip.stops.length - 1} onClick={() => void move(index, 1)}>Down</button>
+                <button type="button" className="btn btn-secondary" onClick={() => { setEditing(stop); setPanel("edit"); setError(""); }}>Edit</button>
+                {confirmId === stop.id ? (
+                  <>
+                    <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void send(`/api/trips/${trip.id}/stops/${stop.id}`, "DELETE").then((ok) => { if (ok) setConfirmId(null); })}>Delete</button>
+                    <button type="button" className="btn btn-ghost" onClick={() => setConfirmId(null)}>Keep</button>
+                  </>
+                ) : (
+                  <button type="button" className="btn btn-ghost" onClick={() => setConfirmId(stop.id)}>Delete</button>
+                )}
+              </div>
+            )}
+          </article>
+        ))}
+      </section>
+      {trip.receipts.length > 0 ? (
+        <section className="card">
+          <h2 className="card-title">Receipts</h2>
+          {trip.receipts.map((receipt) => (
+            <div key={receipt.id} className="stack">
+              <p>{receipt.category.replaceAll("_", " ")}{receipt.amount != null ? ` · $${receipt.amount.toFixed(2)}` : ""}</p>
+              <PhotoView id={receipt.photoId} alt="Receipt" />
+            </div>
+          ))}
+        </section>
+      ) : null}
+      {locked ? null : (
+        <div className="stack">
+          <button type="button" className="btn btn-secondary btn-block" onClick={() => { setPanel("add"); setEditing(null); setError(""); setSavedNote(""); }}>
+            Add a stop
+          </button>
+          <button type="button" className="btn btn-primary btn-block" onClick={() => setPanel("close")}>
+            Close trip
+          </button>
+        </div>
+      )}
+      {panel === "add" || panel === "edit" ? (
+        <div className="panel">
+          <div className="panel-inner">
+            <div className="split">
+              <h2 className="card-title">{panel === "edit" ? "Edit stop" : "Add a stop"}</h2>
+              <button type="button" className="btn btn-ghost" onClick={() => { setPanel(null); setEditing(null); }}>Back</button>
+            </div>
+            {savedNote && panel === "add" ? <p className="banner banner-ok">{savedNote}</p> : null}
+            {panel === "add" ? (
+              <div className="card">
+                <p className="label">On this trip</p>
+                {trip.stops.length === 0 ? <p className="muted">None yet.</p> : null}
+                {trip.stops.map((stop) => (
+                  <p key={stop.id}>{stop.position}. {stop.city}, {stop.state} · {stop.stopType === "pickup" ? "Pickup" : "Delivery"}</p>
+                ))}
+              </div>
+            ) : null}
+            <StopForm
+              key={panel === "edit" ? editing?.id : formKey}
+              initial={
+                editing
+                  ? { city: editing.city, state: editing.state, stopType: editing.stopType, occurredLocal: editing.occurredLocal }
+                  : { city: "", state: "", stopType: lastType, occurredLocal: nowLocalInput() }
+              }
+              submitLabel={panel === "edit" ? "Save stop" : "Save stop"}
+              busy={busy}
+              error={error}
+              onSubmit={saveStop}
+            />
+          </div>
+        </div>
+      ) : null}
+      {panel === "close" ? (
+        <CloseTrip trip={trip} onClose={() => setPanel(null)} onClosed={() => router.push("/?closed=1")} />
+      ) : null}
+    </Shell>
+  );
+}

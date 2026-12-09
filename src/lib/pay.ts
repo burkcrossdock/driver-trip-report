@@ -1,0 +1,296 @@
+import { SHEET_COLUMNS, STOP_PAY_DOLLARS, type SheetColumn } from "./constants";
+import { stateName, normalizeState } from "./states";
+
+export type StopKind = "pickup" | "delivery";
+
+export type PayStop = {
+  state: string;
+  stopType: StopKind;
+  position?: number;
+};
+
+export type StopResult = {
+  index: number;
+  paid: boolean;
+  reason: string;
+};
+
+export type StopPayResult = {
+  paidStops: number;
+  freeStops: number;
+  stopPay: number;
+  stopResults: StopResult[];
+  lines: string[];
+};
+
+export type SettlementInput = {
+  startDate: string;
+  endDate: string;
+  startOdometer: number;
+  endOdometer: number;
+  payRate: number;
+  stops: PayStop[];
+  receiptAmounts: Array<number | null>;
+  tips: number;
+  paidStopCountOverride: number | null;
+  stopPayOverride: number | null;
+  reimburseOverride: number | null;
+};
+
+export type Settlement = StopPayResult & {
+  totalMiles: number;
+  perMile: number;
+  reimburse: number;
+  tips: number;
+  taxableIncome: number;
+  totalPay: number;
+  days: number;
+  paidStopsUsed: number;
+  usingStopCountOverride: boolean;
+  usingStopPayOverride: boolean;
+  usingReimburseOverride: boolean;
+};
+
+export type SheetTrip = {
+  startDate: string;
+  endDate: string | null;
+  driverName: string;
+  startOdometer: number;
+  endOdometer: number | null;
+  payRate: number;
+  paidOn: string | null;
+  paidVia: string | null;
+};
+
+function money(cents: number): number {
+  return cents / 100;
+}
+
+export function formatMoney(amount: number): string {
+  return amount.toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+export function formatPlainMoney(amount: number): string {
+  return (Math.round(amount * 100) / 100).toFixed(2);
+}
+
+export function formatRate(rate: number): string {
+  const rounded = Math.round(rate * 10000) / 10000;
+  return String(rounded);
+}
+
+export function tripDays(start: string, end: string): number {
+  const s = Date.parse(`${start.slice(0, 10)}T00:00:00Z`);
+  const e = Date.parse(`${end.slice(0, 10)}T00:00:00Z`);
+  if (!Number.isFinite(s) || !Number.isFinite(e)) return 0;
+  return Math.round((e - s) / 86_400_000) + 1;
+}
+
+export function mileagePay(miles: number, rate: number): number {
+  const rateTenThousandths = Math.round(rate * 10000);
+  return money(Math.round((miles * rateTenThousandths) / 100));
+}
+
+export function receiptTotal(amounts: Array<number | null>): number {
+  const cents = amounts.reduce<number>((sum, amount) => sum + (amount == null ? 0 : Math.round(amount * 100)), 0);
+  return money(cents);
+}
+
+/**
+ * On each of California and Texas, the first pickup and the first delivery
+ * (in stop order) are free. Later stops on that side are $25. Stops in every
+ * other state are paid.
+ */
+export function calculateStopPay(stops: PayStop[]): StopPayResult {
+  const ordered = stops.map((stop, index) => ({ stop, index }));
+  ordered.sort((a, b) => (a.stop.position ?? a.index) - (b.stop.position ?? b.index) || a.index - b.index);
+
+  const seen: Record<"CA" | "TX", { pickup: number; delivery: number }> = {
+    CA: { pickup: 0, delivery: 0 },
+    TX: { pickup: 0, delivery: 0 },
+  };
+  const counts = new Map<string, { pickup: number; delivery: number }>();
+  const stopResults: StopResult[] = new Array(stops.length);
+
+  for (const item of ordered) {
+    const code = normalizeState(item.stop.state) || item.stop.state.trim().toUpperCase();
+    const kind = item.stop.stopType;
+    const bucket = counts.get(code) ?? { pickup: 0, delivery: 0 };
+    bucket[kind] += 1;
+    counts.set(code, bucket);
+
+    if (code === "CA" || code === "TX") {
+      seen[code][kind] += 1;
+      const paid = seen[code][kind] > 1;
+      const which = kind === "pickup" ? "pickup" : "delivery";
+      stopResults[item.index] = {
+        index: item.index,
+        paid,
+        reason: paid ? `Extra ${stateName(code)} ${which}` : `First ${stateName(code)} ${which} is free`,
+      };
+    } else {
+      stopResults[item.index] = {
+        index: item.index,
+        paid: true,
+        reason: `${stateName(code) || code} is outside California and Texas`,
+      };
+    }
+  }
+
+  let paidStops = 0;
+  let freeStops = 0;
+  for (const result of stopResults) {
+    if (result.paid) paidStops += 1;
+    else freeStops += 1;
+  }
+
+  const lines: string[] = [
+    "On the California side and the Texas side, the first pickup and the first delivery are free. Every other stop is $25.",
+  ];
+  for (const code of ["CA", "TX"]) {
+    const bucket = counts.get(code);
+    if (!bucket || bucket.pickup + bucket.delivery === 0) continue;
+    lines.push(sideLine(stateName(code), bucket.pickup, bucket.delivery));
+  }
+  const others = [...counts.entries()].filter(([code]) => code !== "CA" && code !== "TX");
+  for (const [code, bucket] of others) {
+    const total = bucket.pickup + bucket.delivery;
+    lines.push(`${stateName(code) || code}: ${total} stop${total === 1 ? "" : "s"}, all paid.`);
+  }
+  if (others.length === 0 && !counts.has("CA") && !counts.has("TX")) {
+    lines.push("No stops on this trip.");
+  }
+  lines.push(`Paid stops: ${paidStops} × ${formatMoney(STOP_PAY_DOLLARS)} = ${formatMoney(paidStops * STOP_PAY_DOLLARS)}.`);
+
+  return {
+    paidStops,
+    freeStops,
+    stopPay: paidStops * STOP_PAY_DOLLARS,
+    stopResults,
+    lines,
+  };
+}
+
+function sideLine(name: string, pickup: number, delivery: number): string {
+  const extraPickup = Math.max(0, pickup - 1);
+  const extraDelivery = Math.max(0, delivery - 1);
+  const paid = extraPickup + extraDelivery;
+  const counts = `${pickup} pickup${pickup === 1 ? "" : "s"} and ${delivery} ${delivery === 1 ? "delivery" : "deliveries"}`;
+  if (paid === 0) return `${name}: ${counts}. Those are free.`;
+  const paidBits = [
+    extraPickup ? `${extraPickup} pickup${extraPickup === 1 ? "" : "s"}` : "",
+    extraDelivery ? `${extraDelivery} ${extraDelivery === 1 ? "delivery" : "deliveries"}` : "",
+  ].filter(Boolean);
+  return `${name}: ${counts}. Paid: ${paidBits.join(" and ")}.`;
+}
+
+export function settlement(input: SettlementInput): Settlement {
+  if (input.endOdometer < input.startOdometer) {
+    throw new Error("Ending miles can't be less than starting miles.");
+  }
+  const base = calculateStopPay(input.stops);
+  const totalMiles = input.endOdometer - input.startOdometer;
+  const perMile = mileagePay(totalMiles, input.payRate);
+  const usingStopPayOverride = input.stopPayOverride != null;
+  const usingStopCountOverride = !usingStopPayOverride && input.paidStopCountOverride != null;
+  const paidStopsUsed = usingStopPayOverride
+    ? base.paidStops
+    : input.paidStopCountOverride ?? base.paidStops;
+  const stopPayCents = usingStopPayOverride
+    ? Math.round(input.stopPayOverride! * 100)
+    : paidStopsUsed * STOP_PAY_DOLLARS * 100;
+  const usingReimburseOverride = input.reimburseOverride != null;
+  const reimburseCents = usingReimburseOverride
+    ? Math.round(input.reimburseOverride! * 100)
+    : Math.round(receiptTotal(input.receiptAmounts) * 100);
+  const tipsCents = Math.round(input.tips * 100);
+  const perMileCents = Math.round(perMile * 100);
+  const taxableCents = perMileCents + stopPayCents + tipsCents;
+  const lines = [...base.lines];
+  if (usingStopCountOverride) {
+    lines.push(`Office override: paid stop count set to ${input.paidStopCountOverride}.`);
+  }
+  if (usingStopPayOverride) {
+    lines.push(`Office override: stop pay set to ${formatMoney(money(stopPayCents))}.`);
+  }
+  if (usingReimburseOverride) {
+    lines.push(`Office override: reimbursements set to ${formatMoney(money(reimburseCents))}.`);
+  }
+  return {
+    ...base,
+    lines,
+    totalMiles,
+    perMile,
+    reimburse: money(reimburseCents),
+    tips: money(tipsCents),
+    stopPay: money(stopPayCents),
+    taxableIncome: money(taxableCents),
+    totalPay: money(taxableCents + reimburseCents),
+    days: tripDays(input.startDate, input.endDate),
+    paidStopsUsed,
+    usingStopCountOverride,
+    usingStopPayOverride,
+    usingReimburseOverride,
+  };
+}
+
+export function sheetRecord(trip: SheetTrip, pay: Settlement): Record<SheetColumn, string | number> {
+  return {
+    "TRIP START": trip.startDate,
+    "TRIP END": trip.endDate ?? "",
+    DAYS: pay.days,
+    DRIVER: trip.driverName,
+    "MILES START": trip.startOdometer,
+    "MILES END": trip.endOdometer ?? "",
+    "TOTAL MILES": pay.totalMiles,
+    "PAY RATE": formatRate(trip.payRate),
+    REIMBURSE: formatPlainMoney(pay.reimburse),
+    "STOP PAY": formatPlainMoney(pay.stopPay),
+    "PER MILE $": formatPlainMoney(pay.perMile),
+    TIPS: formatPlainMoney(pay.tips),
+    "TAXABLE INCOME": formatPlainMoney(pay.taxableIncome),
+    "TOTAL PAY": formatPlainMoney(pay.totalPay),
+    "PAID BY": trip.paidOn ?? "",
+    "PAID VIA": trip.paidVia ?? "",
+  };
+}
+
+export function toCsv(rows: Record<SheetColumn, string | number>[]): string {
+  const escape = (value: string | number) => {
+    const text = String(value);
+    if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+    return text;
+  };
+  const header = SHEET_COLUMNS.map(escape).join(",");
+  const body = rows.map((row) => SHEET_COLUMNS.map((column) => escape(row[column])).join(","));
+  return `\uFEFF${[header, ...body].join("\r\n")}${rows.length ? "\r\n" : ""}`;
+}
+
+export function settleClosedTrip(trip: {
+  startDate: string;
+  endDate: string | null;
+  startOdometer: number;
+  endOdometer: number | null;
+  payRate: number;
+  tips: number;
+  stops: PayStop[];
+  receipts: { amount: number | null }[];
+  paidStopCountOverride: number | null;
+  stopPayOverride: number | null;
+  reimburseOverride: number | null;
+}): Settlement | null {
+  if (!trip.endDate || trip.endOdometer == null) return null;
+  return settlement({
+    startDate: trip.startDate,
+    endDate: trip.endDate,
+    startOdometer: trip.startOdometer,
+    endOdometer: trip.endOdometer,
+    payRate: trip.payRate,
+    stops: trip.stops,
+    receiptAmounts: trip.receipts.map((receipt) => receipt.amount),
+    tips: trip.tips,
+    paidStopCountOverride: trip.paidStopCountOverride,
+    stopPayOverride: trip.stopPayOverride,
+    reimburseOverride: trip.reimburseOverride,
+  });
+}

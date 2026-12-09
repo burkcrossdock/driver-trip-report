@@ -1,0 +1,62 @@
+import { queryTrips, type TripQuery } from "./data";
+import { settleClosedTrip, sheetRecord, toCsv, type Settlement } from "./pay";
+import type { TripView } from "./types";
+
+export type ExportedTrip = {
+  trip: TripView;
+  pay: Settlement;
+  sheet: ReturnType<typeof sheetRecord>;
+};
+
+export async function exportClosedTrips(query: TripQuery): Promise<ExportedTrip[]> {
+  const trips = await queryTrips({ ...query, status: "closed", order: query.order ?? "asc", limit: 1000 });
+  const exported: ExportedTrip[] = [];
+  for (const trip of trips) {
+    const pay = settleClosedTrip(trip);
+    if (!pay || trip.endOdometer == null || !trip.endDate) continue;
+    exported.push({
+      trip,
+      pay,
+      sheet: sheetRecord(
+        {
+          startDate: trip.startDate,
+          endDate: trip.endDate,
+          driverName: trip.driverName,
+          startOdometer: trip.startOdometer,
+          endOdometer: trip.endOdometer,
+          payRate: trip.payRate,
+          paidOn: trip.paidOn,
+          paidVia: trip.paidVia,
+        },
+        pay,
+      ),
+    });
+  }
+  return exported;
+}
+
+export function tripsToCsv(rows: ExportedTrip[]): string {
+  return toCsv(rows.map((row) => row.sheet));
+}
+
+export function publicTrip(row: ExportedTrip) {
+  return {
+    id: row.trip.id,
+    truck: row.trip.truckNumber,
+    driver: row.trip.driverName,
+    sheet: row.sheet,
+    notes: row.trip.notes,
+    stops: row.trip.stops.map((stop, index) => ({
+      position: stop.position,
+      when: stop.occurredLocal,
+      city: stop.city,
+      state: stop.state,
+      type: stop.stopType,
+      paid: row.pay.stopResults[index]?.paid ?? false,
+    })),
+    receipts: row.trip.receipts.map((receipt) => ({
+      category: receipt.category,
+      amount: receipt.amount,
+    })),
+  };
+}

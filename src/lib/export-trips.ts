@@ -1,5 +1,5 @@
 import { queryTrips, type TripQuery } from "./data";
-import { settleClosedTrip, sheetRecord, toCsv, type Settlement } from "./pay";
+import { settleClosedTrip, sheetRecord, stopPayText, toCsv, type Settlement } from "./pay";
 import type { TripView } from "./types";
 
 export type ExportedTrip = {
@@ -53,6 +53,8 @@ export function publicTrip(row: ExportedTrip) {
       state: stop.state,
       type: stop.stopType,
       paid: row.pay.stopResults[index]?.paid ?? false,
+      pay: row.pay.stopResults[index]?.nonPaying || !row.pay.stopResults[index]?.paid ? 0 : 25,
+      payLabel: stopPayText(row.pay.stopResults[index]),
     })),
     receipts: row.trip.receipts.map((receipt) => ({
       category: receipt.category,

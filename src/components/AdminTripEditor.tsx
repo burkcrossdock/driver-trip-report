@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { formatMiles, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
 import { odometerInput, readOdometer } from "@/lib/odometer";
-import { calculateStopPay, formatMoney, settleClosedTrip } from "@/lib/pay";
+import { calculateStopPay, formatMoney, settleClosedTrip, stopPayText, stopTypeLabel } from "@/lib/pay";
 import type { DriverRow, TripView, TruckRow } from "@/lib/types";
 import { OfficeTripTools } from "./OfficeTripTools";
 import { PhotoView } from "./PhotoView";
@@ -163,9 +163,9 @@ export function AdminTripEditor({
             <article key={stop.id} className="stack">
               <div className="split">
                 <strong>{stop.position}. {stop.city}, {stop.state}</strong>
-                <span className={result?.paid ? "badge badge-paid" : "badge badge-free"}>{result?.paid ? "$25" : "Free"}</span>
+                <span className={result?.nonPaying ? "badge badge-park" : result?.paid ? "badge badge-paid" : "badge badge-free"}>{stopPayText(result)}</span>
               </div>
-              <p className="muted">{stop.stopType === "pickup" ? "Pickup" : "Delivery"} · {prettyWhen(stop.occurredLocal)}</p>
+              <p className="muted">{stopTypeLabel(stop.stopType)} · {prettyWhen(stop.occurredLocal)}</p>
               <p className="muted">{result?.reason}</p>
             </article>
           );

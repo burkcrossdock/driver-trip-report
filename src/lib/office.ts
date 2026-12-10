@@ -1,6 +1,7 @@
 import { sql, withTransaction, type Sql } from "./db";
 import { createTrip, rethrowDb } from "./data";
 import { HttpError } from "./http";
+import type { StopKind } from "./pay";
 import { MAX_RECEIPTS, MAX_STOPS } from "./constants";
 
 export type OfficeActor = { role: "admin" | "driver"; label: string };
@@ -121,7 +122,7 @@ export async function officeAddStops(
   tripId: string,
   actor: OfficeActor,
   confirmPaid: boolean,
-  stops: { occurredLocal: string; city: string; state: string; stopType: "pickup" | "delivery" }[],
+  stops: { occurredLocal: string; city: string; state: string; stopType: StopKind }[],
 ) {
   await withTransaction(async (query) => {
     await lockTrip(query, tripId, confirmPaid);
@@ -150,7 +151,7 @@ export async function officeUpdateStop(
   actor: OfficeActor,
   confirmPaid: boolean,
   stopId: string,
-  stop: { occurredLocal: string; city: string; state: string; stopType: "pickup" | "delivery" },
+  stop: { occurredLocal: string; city: string; state: string; stopType: StopKind },
 ) {
   await withTransaction(async (query) => {
     await lockTrip(query, tripId, confirmPaid);

@@ -1,6 +1,7 @@
 import { sql, withTransaction, type Sql } from "./db";
 import { HttpError } from "./http";
 import { MAX_STOPS } from "./constants";
+import type { StopKind } from "./pay";
 import { summarizeTrips, tripSearchSql, type TripSummary } from "./trip-search";
 import type { DriverRow, TripView, TruckRow } from "./types";
 
@@ -480,7 +481,11 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
   for (const row of stops) {
     const tripId = text(row.trip_id);
     const list = stopsByTrip.get(tripId) ?? [];
-    const stopType = row.stop_type === "delivery" ? "delivery" : "pickup";
+    const rawType = text(row.stop_type);
+    const stopType: StopKind =
+      rawType === "delivery" || rawType === "parking" || rawType === "repair_shop" || rawType === "pickup"
+        ? rawType
+        : "pickup";
     list.push({
       id: text(row.id),
       position: num(row.position),
@@ -656,7 +661,7 @@ export async function createTrip(input: {
 export async function addStops(
   tripId: string,
   driverId: string,
-  stops: { occurredLocal: string; city: string; state: string; stopType: "pickup" | "delivery" }[],
+  stops: { occurredLocal: string; city: string; state: string; stopType: StopKind }[],
 ) {
   await withTransaction(async (query) => {
     await lockOpenTrip(query, tripId, driverId);
@@ -684,7 +689,7 @@ export async function updateStop(
   tripId: string,
   driverId: string,
   stopId: string,
-  stop: { occurredLocal: string; city: string; state: string; stopType: "pickup" | "delivery" },
+  stop: { occurredLocal: string; city: string; state: string; stopType: StopKind },
 ) {
   await withTransaction(async (query) => {
     await lockOpenTrip(query, tripId, driverId);

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { compressImage } from "@/lib/compress";
 import { formatMiles, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
+import { stopTypeLabel } from "@/lib/pay";
 import { odometerInput, readOdometer } from "@/lib/odometer";
 import type { DriverTrip } from "@/lib/types";
 
@@ -157,7 +158,7 @@ export function CloseTrip({
             <h3>Stops</h3>
             {trip.stops.length === 0 ? <p className="muted">No stops.</p> : null}
             {trip.stops.map((stop) => (
-              <p key={stop.id}>{stop.position}. {stop.city}, {stop.state} · {stop.stopType === "pickup" ? "Pickup" : "Delivery"} · {prettyWhen(stop.occurredLocal)}</p>
+              <p key={stop.id}>{stop.position}. {stop.city}, {stop.state} · {stopTypeLabel(stop.stopType)} · {prettyWhen(stop.occurredLocal)}</p>
             ))}
             <h3>Receipts</h3>
             {receipts.length === 0 ? <p className="muted">No receipts.</p> : null}

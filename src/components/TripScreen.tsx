@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMiles, prettyDate, prettyWhen } from "@/lib/dates";
-import { calculateStopPay, formatMoney } from "@/lib/pay";
+import { calculateStopPay, formatMoney, stopPayText, stopTypeLabel, type StopKind } from "@/lib/pay";
 import { nowLocalInput } from "@/lib/dates";
 import type { DriverTrip } from "@/lib/types";
 import { PhotoView } from "./PhotoView";
@@ -33,7 +33,7 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
   const [busy, setBusy] = useState(false);
   const [savedNote, setSavedNote] = useState("");
   const [formKey, setFormKey] = useState(0);
-  const [lastType, setLastType] = useState<"" | "pickup" | "delivery">("");
+  const [lastType, setLastType] = useState<"" | StopKind>("");
 
   async function send(url: string, method: string, body?: unknown) {
     setBusy(true);
@@ -135,11 +135,11 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
             <div className="split">
               <div className="stop-main">
                 <strong>{stop.position}. {stop.city}, {stop.state}</strong>
-                <span className={stop.stopType === "pickup" ? "badge badge-pu" : "badge badge-del"}>
-                  {stop.stopType === "pickup" ? "Pickup" : "Delivery"}
+                <span className={stop.stopType === "pickup" ? "badge badge-pu" : stop.stopType === "delivery" ? "badge badge-del" : "badge badge-park"}>
+                  {stopTypeLabel(stop.stopType)}
                 </span>
-                <span className={stopPay.stopResults[index]?.paid ? "badge badge-paid" : "badge badge-free"}>
-                  {stopPay.stopResults[index]?.paid ? "$25" : "Free"}
+                <span className={stopPay.stopResults[index]?.nonPaying ? "badge badge-park" : stopPay.stopResults[index]?.paid ? "badge badge-paid" : "badge badge-free"}>
+                  {stopPayText(stopPay.stopResults[index])}
                 </span>
                 <span className="muted">{stopPay.stopResults[index]?.reason}</span>
                 <span className="muted">{prettyWhen(stop.occurredLocal)}</span>
@@ -197,7 +197,7 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
                 <p className="label">On this trip</p>
                 {trip.stops.length === 0 ? <p className="muted">None yet.</p> : null}
                 {trip.stops.map((stop) => (
-                  <p key={stop.id}>{stop.position}. {stop.city}, {stop.state} · {stop.stopType === "pickup" ? "Pickup" : "Delivery"}</p>
+                  <p key={stop.id}>{stop.position}. {stop.city}, {stop.state} · {stopTypeLabel(stop.stopType)}</p>
                 ))}
               </div>
             ) : null}

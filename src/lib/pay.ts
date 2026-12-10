@@ -1,7 +1,31 @@
 import { SHEET_COLUMNS, STOP_PAY_DOLLARS, type SheetColumn } from "./constants";
 import { stateName, normalizeState } from "./states";
 
-export type StopKind = "pickup" | "delivery";
+/** Recorded on the trip, but ignored by free-stop and $25 logic. Add new kinds here. */
+export const NON_PAYING_STOP_TYPES = ["parking", "repair_shop"] as const;
+
+export type NonPayingStopType = (typeof NON_PAYING_STOP_TYPES)[number];
+
+export type StopKind = "pickup" | "delivery" | NonPayingStopType;
+
+const NON_PAYING = new Set<string>(NON_PAYING_STOP_TYPES);
+
+export function isNonPayingStop(stopType: string): boolean {
+  return NON_PAYING.has(stopType);
+}
+
+export function stopTypeLabel(stopType: string): string {
+  if (stopType === "pickup") return "Pickup";
+  if (stopType === "delivery") return "Delivery";
+  if (stopType === "repair_shop") return "Repair Shop";
+  if (stopType === "parking") return "Parking";
+  return stopType;
+}
+
+export function stopPayText(result: { paid: boolean; nonPaying?: boolean } | undefined): string {
+  if (result?.nonPaying) return "no pay";
+  return result?.paid ? "$25" : "Free";
+}
 
 export type PayStop = {
   state: string;
@@ -12,6 +36,7 @@ export type PayStop = {
 export type StopResult = {
   index: number;
   paid: boolean;
+  nonPaying: boolean;
   reason: string;
 };
 
@@ -113,8 +138,17 @@ export function calculateStopPay(stops: PayStop[]): StopPayResult {
   let seen = { pickup: 0, delivery: 0 };
 
   for (const item of ordered) {
+    if (isNonPayingStop(item.stop.stopType)) {
+      stopResults[item.index] = {
+        index: item.index,
+        paid: false,
+        nonPaying: true,
+        reason: `${stopTypeLabel(item.stop.stopType)} — no pay`,
+      };
+      continue;
+    }
     const code = normalizeState(item.stop.state) || item.stop.state.trim().toUpperCase() || "??";
-    const kind = item.stop.stopType;
+    const kind = item.stop.stopType === "delivery" ? "delivery" : "pickup";
     if (code !== runCode) {
       if (runCode) runs.push({ code: runCode, pickup: seen.pickup, delivery: seen.delivery });
       runCode = code;
@@ -127,6 +161,7 @@ export function calculateStopPay(stops: PayStop[]): StopPayResult {
     stopResults[item.index] = {
       index: item.index,
       paid,
+      nonPaying: false,
       reason: paid ? `Extra ${name} ${which}` : `First ${name} ${which} is free`,
     };
   }
@@ -134,9 +169,14 @@ export function calculateStopPay(stops: PayStop[]): StopPayResult {
 
   let paidStops = 0;
   let freeStops = 0;
+  let nonPayingStops = 0;
   for (const result of stopResults) {
-    if (result?.paid) paidStops += 1;
-    else if (result) freeStops += 1;
+    if (!result || result.nonPaying) {
+      if (result?.nonPaying) nonPayingStops += 1;
+      continue;
+    }
+    if (result.paid) paidStops += 1;
+    else freeStops += 1;
   }
 
   const lines: string[] = [
@@ -152,6 +192,9 @@ export function calculateStopPay(stops: PayStop[]): StopPayResult {
     const name = stateName(run.code) || run.code;
     const title = (runTotals.get(run.code) ?? 1) > 1 ? `${name} stretch ${number}` : name;
     lines.push(sideLine(title, run.pickup, run.delivery));
+  }
+  if (nonPayingStops > 0) {
+    lines.push(`${nonPayingStops} parking or repair shop stop${nonPayingStops === 1 ? "" : "s"} — no pay. They do not change free pickups or deliveries.`);
   }
   lines.push(`Paid stops: ${paidStops} × ${formatMoney(STOP_PAY_DOLLARS)} = ${formatMoney(paidStops * STOP_PAY_DOLLARS)}.`);
 

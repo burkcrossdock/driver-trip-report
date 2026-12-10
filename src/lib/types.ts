@@ -4,7 +4,7 @@ export type StopView = {
   occurredLocal: string;
   city: string;
   state: string;
-  stopType: "pickup" | "delivery";
+  stopType: "pickup" | "delivery" | "parking" | "repair_shop";
 };
 
 export type ReceiptView = {

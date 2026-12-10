@@ -63,6 +63,31 @@ const juanStops = [
   { state: "TX", stopType: "pickup" as const, position: 11 },
 ];
 
+test("parking and a repair shop do not use a free stop or change the state stretch", () => {
+  const parked = calculateStopPay([
+    { state: "CA", stopType: "pickup", position: 1 },
+    { state: "TX", stopType: "parking", position: 2 },
+    { state: "TX", stopType: "delivery", position: 3 },
+  ]);
+  assert.equal(parked.paidStops, 0);
+  assert.equal(parked.freeStops, 2);
+  assert.equal(parked.stopPay, 0);
+  assert.equal(parked.stopResults[1]?.nonPaying, true);
+  assert.equal(parked.stopResults[1]?.reason, "Parking — no pay");
+  assert.equal(parked.stopResults[2]?.reason, "First Texas delivery is free");
+
+  const stillInTexas = calculateStopPay([
+    { state: "TX", stopType: "delivery", position: 1 },
+    { state: "TX", stopType: "repair_shop", position: 2 },
+    { state: "TX", stopType: "delivery", position: 3 },
+  ]);
+  assert.equal(stillInTexas.stopResults[0]?.reason, "First Texas delivery is free");
+  assert.equal(stillInTexas.stopResults[1]?.reason, "Repair Shop — no pay");
+  assert.equal(stillInTexas.stopResults[2]?.reason, "Extra Texas delivery");
+  assert.equal(stillInTexas.paidStops, 1);
+  assert.equal(stillInTexas.stopPay, 25);
+});
+
 test("re-entering a state starts a new free pickup and free delivery", () => {
   const result = calculateStopPay(juanStops);
   assert.equal(result.paidStops, 5);

@@ -102,9 +102,9 @@ export function parseState(value: unknown): string {
   return state;
 }
 
-export function parseStopType(value: unknown): "pickup" | "delivery" {
-  if (value === "pickup" || value === "delivery") return value;
-  throw new HttpError(400, "Choose Pickup or Delivery.");
+export function parseStopType(value: unknown): "pickup" | "delivery" | "parking" | "repair_shop" {
+  if (value === "pickup" || value === "delivery" || value === "parking" || value === "repair_shop") return value;
+  throw new HttpError(400, "Choose Pickup, Delivery, Parking, or Repair Shop.");
 }
 
 export function parseNotes(value: unknown): string {

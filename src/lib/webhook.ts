@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { settleClosedTrip } from "./pay";
+import { settleClosedTrip, stopPayText, stopTypeLabel } from "./pay";
 import type { TripView } from "./types";
 
 const OFFICE_ORIGIN = "https://drivers.rdrunnerusa.com";
@@ -22,6 +22,15 @@ export type TripClosedPayload = {
   stopCount: number;
   paidStopCount: number;
   officeUrl: string;
+  stops: Array<{
+    position: number;
+    city: string;
+    state: string;
+    type: string;
+    label: string;
+    pay: number;
+    payLabel: string;
+  }>;
 };
 
 function cents(amount: number): number {
@@ -49,6 +58,19 @@ export function tripClosedPayload(trip: TripView): TripClosedPayload | null {
     stopCount: trip.stops.length,
     paidStopCount: pay.paidStopsUsed,
     officeUrl: `${OFFICE_ORIGIN}/admin/trips/${trip.id}`,
+    stops: trip.stops.map((stop, index) => {
+      const result = pay.stopResults[index];
+      const nonPaying = result?.nonPaying === true;
+      return {
+        position: stop.position,
+        city: stop.city,
+        state: stop.state,
+        type: stop.stopType,
+        label: stopTypeLabel(stop.stopType),
+        pay: nonPaying || !result?.paid ? 0 : 25,
+        payLabel: stopPayText(result),
+      };
+    }),
   };
 }
 

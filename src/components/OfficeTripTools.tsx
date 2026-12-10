@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { compressImage } from "@/lib/compress";
 import { nowLocalInput, todayInput } from "@/lib/dates";
+import { stopTypeLabel } from "@/lib/pay";
 import { odometerInput, readOdometer } from "@/lib/odometer";
 import type { TripView } from "@/lib/types";
 import { StopForm, type StopDraft } from "./StopForm";
@@ -106,7 +107,7 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
           <div key={stop.id} className="stack">
             <div className="split">
               <strong>{stop.position}. {stop.city}, {stop.state}</strong>
-              <span className="muted">{stop.stopType === "pickup" ? "Pickup" : "Delivery"}</span>
+              <span className={stop.stopType === "pickup" || stop.stopType === "delivery" ? "muted" : "badge badge-park"}>{stopTypeLabel(stop.stopType)}</span>
             </div>
             <div className="row-actions">
               <button type="button" className="btn btn-ghost" disabled={busy || index === 0} onClick={() => move(index, -1)}>Up</button>

@@ -4,13 +4,20 @@ import { useEffect, useMemo, useState } from "react";
 import { QUICK_STOPS } from "@/lib/constants";
 import { searchCities } from "@/lib/cities";
 import { nowLocalInput } from "@/lib/dates";
+import { stopTypeLabel, type StopKind } from "@/lib/pay";
 import { US_STATES } from "@/lib/states";
 import { UseLocationButton } from "./UseLocationButton";
+
+const STOP_TYPES = ["pickup", "delivery", "parking", "repair_shop"] as const;
+
+function isListedStop(value: string): value is StopKind {
+  return (STOP_TYPES as readonly string[]).includes(value);
+}
 
 export type StopDraft = {
   city: string;
   state: string;
-  stopType: "pickup" | "delivery";
+  stopType: StopKind;
   occurredLocal: string;
 };
 
@@ -22,7 +29,7 @@ export function StopForm({
   onSubmit,
   showLocation = false,
 }: {
-  initial: { city: string; state: string; stopType: "" | "pickup" | "delivery"; occurredLocal: string };
+  initial: { city: string; state: string; stopType: "" | StopKind; occurredLocal: string };
   submitLabel: string;
   busy: boolean;
   error: string;
@@ -61,7 +68,7 @@ export function StopForm({
       className="stack"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!city || !state || (stopType !== "pickup" && stopType !== "delivery")) return;
+        if (!city || !state || !isListedStop(stopType)) return;
         void onSubmit({ city, state, stopType, occurredLocal: when });
       }}
     >
@@ -70,14 +77,19 @@ export function StopForm({
         <input className="input" type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} required />
       </label>
       <div className="field">
-        <span className="label">Pickup or delivery</span>
+        <span className="label">Stop type</span>
         <div className="type-grid">
-          <button type="button" className={stopType === "pickup" ? "choice choice-on" : "choice"} aria-pressed={stopType === "pickup"} onClick={() => setStopType("pickup")}>
-            Pickup
-          </button>
-          <button type="button" className={stopType === "delivery" ? "choice choice-on" : "choice"} aria-pressed={stopType === "delivery"} onClick={() => setStopType("delivery")}>
-            Delivery
-          </button>
+          {STOP_TYPES.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              className={stopType === kind ? "choice choice-on" : "choice"}
+              aria-pressed={stopType === kind}
+              onClick={() => setStopType(kind)}
+            >
+              {stopTypeLabel(kind)}
+            </button>
+          ))}
         </div>
       </div>
       <div className="field">

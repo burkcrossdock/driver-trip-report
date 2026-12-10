@@ -198,6 +198,7 @@ a.card { color: inherit; text-decoration: none; }
 }
 .badge-pu { background: var(--green-bg); color: var(--green); }
 .badge-del { background: var(--amber-bg); color: var(--orange); }
+.badge-park { background: #eceff4; color: #44566e; }
 .badge-free { background: #e8eef8; color: var(--navy); }
 .badge-paid { background: var(--amber-bg); color: var(--orange); }
 .badge-open { background: #e8eef8; color: var(--navy); }

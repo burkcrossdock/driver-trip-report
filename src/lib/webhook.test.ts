@@ -53,6 +53,10 @@ test("a closed trip payload uses the settlement totals and the office url", () =
   assert.equal(payload.total, 3197.05);
   assert.equal(payload.paidStopCount, 1);
   assert.equal(payload.stopCount, 2);
+  assert.deepEqual(
+    payload.stops.map((stop) => stop.payLabel),
+    ["Free", "$25"],
+  );
   assert.equal(payload.officeUrl, "https://drivers.rdrunnerusa.com/admin/trips/11111111-1111-4111-8111-111111111111");
   const raw = JSON.stringify(payload);
   assert.equal(raw, JSON.stringify(JSON.parse(raw)));

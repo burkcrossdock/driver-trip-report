@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-
-const FAILED = "Couldn't find your location — type it in";
+import { LOCATION_LOOKUP, LOCATION_UNSUPPORTED, geolocationMessage, readDevicePosition } from "@/lib/location";
 
 export function UseLocationButton({
   disabled,
@@ -17,30 +16,24 @@ export function UseLocationButton({
   async function locate() {
     setMessage("");
     if (!window.isSecureContext || !navigator.geolocation) {
-      setMessage("This phone can't share location — type the city.");
+      setMessage(LOCATION_UNSUPPORTED);
       return;
     }
     setBusy(true);
     try {
-      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 60_000,
-        });
-      });
+      const position = await readDevicePosition(navigator.geolocation);
       const response = await fetch(
         `/api/geo/reverse?lat=${encodeURIComponent(String(position.coords.latitude))}&lon=${encodeURIComponent(String(position.coords.longitude))}`,
+        { credentials: "same-origin" },
       );
       const data = (await response.json().catch(() => ({}))) as { city?: string; state?: string };
       if (!response.ok || !data.city || !data.state) {
-        setMessage(FAILED);
+        setMessage(LOCATION_LOOKUP);
         return;
       }
       onPlace({ city: data.city, state: data.state });
     } catch (error) {
-      const denied = typeof error === "object" && error != null && "code" in error && (error as { code: number }).code === 1;
-      setMessage(denied ? "Location is turned off — type the city." : FAILED);
+      setMessage(geolocationMessage(error));
     } finally {
       setBusy(false);
     }

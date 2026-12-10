@@ -17,10 +17,14 @@ export async function GET(request: Request) {
   try {
     const session = await requireDriver(request);
     if (session instanceof Response) return session;
-    if (!allowLookup(session.driverId)) throw new HttpError(429, MISSING);
     const url = new URL(request.url);
     const lat = coordinate(url.searchParams.get("lat"), -90, 90);
     const lon = coordinate(url.searchParams.get("lon"), -180, 180);
+    console.log(`geo lookup requested lat=${lat ?? "bad"} lon=${lon ?? "bad"}`);
+    if (!allowLookup(session.driverId)) {
+      console.error("geo lookup rate limited");
+      throw new HttpError(429, MISSING);
+    }
     if (lat == null || lon == null) throw new HttpError(400, MISSING);
     const place = await reverseGeocode(lat, lon);
     if (!place) throw new HttpError(404, MISSING);

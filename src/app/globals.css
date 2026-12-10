@@ -74,6 +74,7 @@ h1, h2, p { margin: 0; }
   text-decoration: none;
 }
 .page { padding: 16px 16px calc(28px + env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+.page-login { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .page a:not(.btn) { color: var(--navy); font-weight: 800; }
 .stack { display: grid; gap: 12px; }
 a.card { color: inherit; text-decoration: none; }
@@ -144,6 +145,18 @@ a.card { color: inherit; text-decoration: none; }
 .name-btn:active { border-color: var(--navy); }
 .sticky-search { position: sticky; top: 0; background: var(--paper); padding: 8px 0; z-index: 2; }
 
+.phone-shown { font-size: 22px; font-weight: 800; }
+.text-btn {
+  background: transparent;
+  border: 0;
+  color: var(--navy);
+  font-weight: 800;
+  min-height: 44px;
+  padding: 8px 2px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pin-prompt { margin: 0; }
 .pin-dots { display: flex; gap: 14px; justify-content: center; margin: 8px 0 4px; }
 .pin-dot { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--navy); }
 .pin-dot.on { background: var(--navy); }

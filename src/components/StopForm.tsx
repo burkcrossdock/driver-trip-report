@@ -5,6 +5,7 @@ import { QUICK_STOPS } from "@/lib/constants";
 import { searchCities } from "@/lib/cities";
 import { nowLocalInput } from "@/lib/dates";
 import { US_STATES } from "@/lib/states";
+import { UseLocationButton } from "./UseLocationButton";
 
 export type StopDraft = {
   city: string;
@@ -19,12 +20,14 @@ export function StopForm({
   busy,
   error,
   onSubmit,
+  showLocation = false,
 }: {
   initial: { city: string; state: string; stopType: "" | "pickup" | "delivery"; occurredLocal: string };
   submitLabel: string;
   busy: boolean;
   error: string;
   onSubmit: (value: StopDraft) => Promise<void>;
+  showLocation?: boolean;
 }) {
   const [when, setWhen] = useState(initial.occurredLocal || nowLocalInput());
   const [stopType, setStopType] = useState(initial.stopType);
@@ -95,10 +98,23 @@ export function StopForm({
           ))}
         </div>
       </div>
-      <label className="field">
+      <div className="field">
         <span className="label">Or find a city</span>
-        <input className="input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Type a city" autoComplete="off" />
-      </label>
+        <div className="location-row">
+          <input className="input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Type a city" autoComplete="off" />
+          {showLocation ? (
+            <UseLocationButton
+              disabled={busy}
+              onPlace={(place) => {
+                setCity(place.city);
+                setState(place.state);
+                setCustomState(place.state);
+                setQuery("");
+              }}
+            />
+          ) : null}
+        </div>
+      </div>
       {cityNote ? <p className="muted">{cityNote}</p> : null}
       {hits.length > 0 ? (
         <div className="results">

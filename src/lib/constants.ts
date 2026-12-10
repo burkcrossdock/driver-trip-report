@@ -21,7 +21,6 @@ export type ReceiptCategory = (typeof RECEIPT_CATEGORIES)[number]["id"];
 export const QUICK_STOPS = [
   { city: "Miraloma", state: "CA", label: "Miraloma, CA (WH)" },
   { city: "Farmers Branch", state: "TX", label: "Farmers Branch, TX (WH)" },
-  { city: "Fontana", state: "CA", label: "Fontana, CA" },
 ] as const;
 
 export const SHEET_COLUMNS = [

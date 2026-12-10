@@ -211,6 +211,7 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
               submitLabel={panel === "edit" ? "Save stop" : "Save stop"}
               busy={busy}
               error={error}
+              showLocation
               onSubmit={saveStop}
             />
           </div>

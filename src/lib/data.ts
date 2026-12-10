@@ -1,6 +1,7 @@
 import { sql, withTransaction, type Sql } from "./db";
 import { HttpError } from "./http";
 import { MAX_STOPS } from "./constants";
+import { summarizeTrips, tripSearchSql, type TripSummary } from "./trip-search";
 import type { DriverRow, TripView, TruckRow } from "./types";
 
 type Row = Record<string, unknown>;
@@ -353,6 +354,9 @@ export type TripQuery = {
   to?: string;
   order?: "asc" | "desc";
   limit?: number;
+  offset?: number;
+  q?: string;
+  withAudit?: boolean;
 };
 
 function tripFilter(query: TripQuery) {
@@ -362,6 +366,14 @@ function tripFilter(query: TripQuery) {
     params.push(value);
     clauses.push(expression.replaceAll("?", `$${params.length}`));
   };
+  const addMany = (expression: string, values: unknown[]) => {
+    let sqlText = expression;
+    for (const value of values) {
+      params.push(value);
+      sqlText = sqlText.replace("?", `$${params.length}`);
+    }
+    clauses.push(sqlText);
+  };
   if (query.id) add("t.id = ?::uuid", query.id);
   if (query.status === "open" || query.status === "closed") clauses.push(`t.status = '${query.status}'`);
   if (query.driverId) add("t.driver_id = ?::uuid", query.driverId);
@@ -370,12 +382,15 @@ function tripFilter(query: TripQuery) {
   if (query.truckNumber) add("tr.number = ?", query.truckNumber);
   if (query.from) add("t.start_date >= ?::date", query.from);
   if (query.to) add("t.start_date <= ?::date", query.to);
+  const search = tripSearchSql(query.q ?? "");
+  if (search) addMany(search.sql, search.params);
   const order =
     query.order === "asc"
       ? "order by t.start_date asc, t.created_at asc"
       : "order by t.start_date desc, t.created_at desc";
   const limit = Math.min(Math.max(query.limit ?? 1000, 1), 1000);
-  return { where: clauses.join(" and "), params, order, limit };
+  const offset = Math.min(Math.max(query.offset ?? 0, 0), 100_000);
+  return { where: clauses.join(" and "), params, order, limit, offset };
 }
 
 function mapTrip(
@@ -418,7 +433,8 @@ function mapTrip(
 
 export async function queryTrips(query: TripQuery): Promise<TripView[]> {
   const filter = tripFilter(query);
-  const limitParams = [...filter.params, filter.limit];
+  const limitIndex = filter.params.length + 1;
+  const offsetIndex = filter.params.length + 2;
   const trips = await sql<Row>(
     `select t.id::text as id, t.status, t.driver_id::text as driver_id, d.name as driver_name,
             d.pay_rate::text as driver_rate, t.pay_rate::text as pay_rate,
@@ -437,32 +453,28 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
      join trucks tr on tr.id = t.truck_id
      where ${filter.where}
      ${filter.order}
-     limit $${limitParams.length}`,
-    limitParams,
+     limit $${limitIndex} offset $${offsetIndex}`,
+    [...filter.params, filter.limit, filter.offset],
   );
   if (trips.length === 0) return [];
+  const ids = trips.map((row) => text(row.id));
+  const idSql = ids.map((_, index) => `$${index + 1}::uuid`).join(", ");
   const stops = await sql<Row>(
     `select s.trip_id::text as trip_id, s.id::text as id, s.position,
             to_char(s.occurred_at, 'YYYY-MM-DD"T"HH24:MI') as occurred_local,
             s.city, s.state, s.stop_type
      from stops s
-     join trips t on t.id = s.trip_id
-     join drivers d on d.id = t.driver_id
-     join trucks tr on tr.id = t.truck_id
-     where ${filter.where}
+     where s.trip_id in (${idSql})
      order by s.position, s.created_at`,
-    filter.params,
+    ids,
   );
   const receipts = await sql<Row>(
     `select r.trip_id::text as trip_id, r.id::text as id, r.category,
             r.amount::text as amount, r.photo_id::text as photo_id
      from receipts r
-     join trips t on t.id = r.trip_id
-     join drivers d on d.id = t.driver_id
-     join trucks tr on tr.id = t.truck_id
-     where ${filter.where}
+     where r.trip_id in (${idSql})
      order by r.created_at`,
-    filter.params,
+    ids,
   );
   const stopsByTrip = new Map<string, TripView["stops"]>();
   for (const row of stops) {
@@ -494,24 +506,20 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
   const adjustments = await sql<Row>(
     `select a.trip_id::text as trip_id, a.id::text as id, a.description, a.amount::text as amount
      from adjustments a
-     join trips t on t.id = a.trip_id
-     join drivers d on d.id = t.driver_id
-     join trucks tr on tr.id = t.truck_id
-     where ${filter.where}
+     where a.trip_id in (${idSql})
      order by a.created_at`,
-    filter.params,
+    ids,
   );
-  const auditRows = await sql<Row>(
-    `select g.trip_id::text as trip_id, g.id::text as id, g.actor, g.actor_label, g.summary,
-            to_char(g.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI') as created_at
-     from audit_log g
-     join trips t on t.id = g.trip_id
-     join drivers d on d.id = t.driver_id
-     join trucks tr on tr.id = t.truck_id
-     where ${filter.where}
-     order by g.created_at desc`,
-    filter.params,
-  );
+  const auditRows = query.withAudit === false
+    ? []
+    : await sql<Row>(
+      `select g.trip_id::text as trip_id, g.id::text as id, g.actor, g.actor_label, g.summary,
+              to_char(g.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI') as created_at
+       from audit_log g
+       where g.trip_id in (${idSql})
+       order by g.created_at desc`,
+      ids,
+    );
   const adjustmentsByTrip = new Map<string, TripView["adjustments"]>();
   for (const row of adjustments) {
     const tripId = text(row.trip_id);
@@ -542,6 +550,52 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
       auditByTrip.get(text(row.id)) ?? [],
     ),
   );
+}
+
+export async function queryTripScope(query: TripQuery): Promise<{
+  count: number;
+  drivers: number;
+  trucks: number;
+  driverName: string | null;
+  truckNumber: string | null;
+}> {
+  const filter = tripFilter(query);
+  const rows = await sql<Row>(
+    `select count(*)::int as count,
+            count(distinct t.driver_id)::int as drivers,
+            count(distinct t.truck_id)::int as trucks,
+            min(d.name) as driver_name,
+            min(tr.number) as truck_number
+     from trips t
+     join drivers d on d.id = t.driver_id
+     join trucks tr on tr.id = t.truck_id
+     where ${filter.where}`,
+    filter.params,
+  );
+  const row = rows[0];
+  return {
+    count: num(row?.count),
+    drivers: num(row?.drivers),
+    trucks: num(row?.trucks),
+    driverName: row?.driver_name == null ? null : text(row.driver_name),
+    truckNumber: row?.truck_number == null ? null : text(row.truck_number),
+  };
+}
+
+export async function summarizeMatchingTrips(query: TripQuery): Promise<TripSummary> {
+  const summary: TripSummary = { count: 0, miles: 0, pay: 0, paid: 0, unpaid: 0 };
+  const pageSize = 50;
+  for (let offset = 0; offset < 5000; offset += pageSize) {
+    const page = await queryTrips({ ...query, limit: pageSize, offset, withAudit: false });
+    const part = summarizeTrips(page);
+    summary.count += part.count;
+    summary.miles += part.miles;
+    summary.pay += part.pay;
+    summary.paid += part.paid;
+    summary.unpaid += part.unpaid;
+    if (page.length < pageSize) break;
+  }
+  return summary;
 }
 
 export async function getTrip(id: string): Promise<TripView | null> {

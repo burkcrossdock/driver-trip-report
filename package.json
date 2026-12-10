@@ -6,7 +6,7 @@
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",
     "start": "node scripts/migrate.mjs && next start -H 0.0.0.0 -p ${PORT:-3000}",
-    "test": "tsx --test src/lib/pay.test.ts src/lib/cities.test.ts src/lib/driver-view.test.ts src/lib/phone.test.ts src/lib/webhook.test.ts src/lib/odometer.test.ts src/lib/geo.test.ts src/lib/location.test.ts"
+    "test": "tsx --test src/lib/pay.test.ts src/lib/cities.test.ts src/lib/driver-view.test.ts src/lib/phone.test.ts src/lib/webhook.test.ts src/lib/odometer.test.ts src/lib/geo.test.ts src/lib/location.test.ts src/lib/trip-search.test.ts"
   },
   "engines": {
     "node": "22.x"

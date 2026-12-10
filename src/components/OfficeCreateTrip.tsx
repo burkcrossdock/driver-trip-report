@@ -14,6 +14,15 @@ export function OfficeCreateTrip({ drivers, trucks }: { drivers: DriverRow[]; tr
   const [miles, setMiles] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  if (!open) {
+    return (
+      <button type="button" className="btn btn-secondary btn-block" onClick={() => setOpen(true)}>
+        + New trip
+      </button>
+    );
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -51,7 +60,10 @@ export function OfficeCreateTrip({ drivers, trucks }: { drivers: DriverRow[]; tr
 
   return (
     <form className="card" onSubmit={(event) => void submit(event)}>
-      <h2 className="card-title">Enter a trip</h2>
+      <div className="split">
+        <h2 className="card-title">Enter a trip</h2>
+        <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>Close</button>
+      </div>
       <p className="muted">Create a trip for a driver, then add stops and close it here.</p>
       <label className="field">
         <span className="label">Driver</span>

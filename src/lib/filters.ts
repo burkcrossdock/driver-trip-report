@@ -21,5 +21,7 @@ export function tripQueryFromFields(
   const to = get("to");
   if (/^\d{4}-\d{2}-\d{2}$/.test(from)) query.from = from;
   if (/^\d{4}-\d{2}-\d{2}$/.test(to)) query.to = to;
+  const q = get("q").trim();
+  if (q) query.q = q.slice(0, 80);
   return query;
 }

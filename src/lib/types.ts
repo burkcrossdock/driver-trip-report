@@ -4,7 +4,7 @@ export type StopView = {
   occurredLocal: string;
   city: string;
   state: string;
-  stopType: "pickup" | "delivery" | "parking" | "repair_shop";
+  stopType: "pickup" | "delivery" | "parking" | "repair_shop" | "home";
   payOverride: number | null;
 };
 

@@ -8,7 +8,7 @@ import { stopTypeLabel, type StopKind } from "@/lib/pay";
 import { US_STATES } from "@/lib/states";
 import { UseLocationButton } from "./UseLocationButton";
 
-const STOP_TYPES = ["pickup", "delivery", "parking", "repair_shop"] as const;
+const STOP_TYPES = ["pickup", "delivery", "parking", "repair_shop", "home"] as const;
 
 function isListedStop(value: string): value is StopKind {
   return (STOP_TYPES as readonly string[]).includes(value);

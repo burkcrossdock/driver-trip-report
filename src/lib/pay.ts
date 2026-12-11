@@ -3,7 +3,7 @@ import { monthDay } from "./dates";
 import { stateName, normalizeState } from "./states";
 
 /** Recorded on the trip, but ignored by free-stop and $25 logic. Add new kinds here. */
-export const NON_PAYING_STOP_TYPES = ["parking", "repair_shop"] as const;
+export const NON_PAYING_STOP_TYPES = ["parking", "repair_shop", "home"] as const;
 
 export type NonPayingStopType = (typeof NON_PAYING_STOP_TYPES)[number];
 
@@ -20,6 +20,7 @@ export function stopTypeLabel(stopType: string): string {
   if (stopType === "delivery") return "Delivery";
   if (stopType === "repair_shop") return "Repair Shop";
   if (stopType === "parking") return "Parking";
+  if (stopType === "home") return "Home";
   return stopType;
 }
 
@@ -245,7 +246,7 @@ export function calculateStopPay(stops: PayStop[]): StopPayResult {
     lines.push(sideLine(title, run.pickup, run.delivery));
   }
   if (nonPayingStops > 0) {
-    lines.push(`${nonPayingStops} parking or repair shop stop${nonPayingStops === 1 ? "" : "s"} — no pay. They do not change free pickups or deliveries.`);
+    lines.push(`${nonPayingStops} parking, repair shop, or home stop${nonPayingStops === 1 ? "" : "s"} — no pay. They do not change free pickups or deliveries.`);
   }
   if (customStops > 0) {
     lines.push(`Custom stop pay replaces the default on ${customStops} stop${customStops === 1 ? "" : "s"}. Stop pay is ${formatMoney(stopPay)}.`);

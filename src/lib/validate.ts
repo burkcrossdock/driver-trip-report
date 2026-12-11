@@ -118,9 +118,9 @@ export function driverStopFields<T extends { payOverride?: unknown }>(stop: T): 
   return rest;
 }
 
-export function parseStopType(value: unknown): "pickup" | "delivery" | "parking" | "repair_shop" {
-  if (value === "pickup" || value === "delivery" || value === "parking" || value === "repair_shop") return value;
-  throw new HttpError(400, "Choose Pickup, Delivery, Parking, or Repair Shop.");
+export function parseStopType(value: unknown): "pickup" | "delivery" | "parking" | "repair_shop" | "home" {
+  if (value === "pickup" || value === "delivery" || value === "parking" || value === "repair_shop" || value === "home") return value;
+  throw new HttpError(400, "Choose Pickup, Delivery, Parking, Repair Shop, or Home.");
 }
 
 export function parseNotes(value: unknown): string {

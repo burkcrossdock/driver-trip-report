@@ -513,7 +513,7 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
     const list = stopsByTrip.get(tripId) ?? [];
     const rawType = text(row.stop_type);
     const stopType: StopKind =
-      rawType === "delivery" || rawType === "parking" || rawType === "repair_shop" || rawType === "pickup"
+      rawType === "delivery" || rawType === "parking" || rawType === "repair_shop" || rawType === "home" || rawType === "pickup"
         ? rawType
         : "pickup";
     list.push({

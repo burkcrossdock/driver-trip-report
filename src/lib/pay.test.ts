@@ -4,7 +4,7 @@ import { SHEET_COLUMNS } from "./constants";
 import { todayInLosAngeles } from "./dates";
 import { adjustmentNotes, calculateStopPay, settlement, sheetRecord, stopPayText, toCsv } from "./pay";
 import { buildPayouts } from "./team";
-import { driverStopFields, parseAdjustmentAmount, parseStopPayOverride } from "./validate";
+import { driverStopFields, parseAdjustmentAmount, parseStopPayOverride, parseStopType } from "./validate";
 
 const example = [
   { state: "CA", stopType: "pickup" as const, position: 1 },
@@ -89,6 +89,42 @@ test("parking and a repair shop do not use a free stop or change the state stret
   assert.equal(stillInTexas.stopResults[2]?.reason, "Extra Texas delivery");
   assert.equal(stillInTexas.paidStops, 1);
   assert.equal(stillInTexas.stopPay, 25);
+});
+
+test("a home stop is unpaid and does not start or end a state stretch", () => {
+  const visit = calculateStopPay([
+    { state: "CA", stopType: "pickup", position: 1 },
+    { state: "TX", stopType: "home", position: 2 },
+    { state: "TX", stopType: "delivery", position: 3 },
+  ]);
+  assert.equal(visit.stopResults[1]?.nonPaying, true);
+  assert.equal(visit.stopResults[1]?.pay, 0);
+  assert.equal(visit.stopResults[1]?.reason, "Home — no pay");
+  assert.equal(stopPayText(visit.stopResults[1]), "no pay");
+  assert.equal(visit.stopResults[2]?.reason, "First Texas delivery is free");
+  assert.equal(visit.paidStops, 0);
+  assert.equal(visit.stopPay, 0);
+
+  const stillInTexas = calculateStopPay([
+    { state: "TX", stopType: "delivery", position: 1 },
+    { state: "TX", stopType: "home", position: 2 },
+    { state: "TX", stopType: "delivery", position: 3 },
+  ]);
+  assert.equal(stillInTexas.stopResults[0]?.reason, "First Texas delivery is free");
+  assert.equal(stillInTexas.stopResults[2]?.reason, "Extra Texas delivery");
+  assert.equal(stillInTexas.stopResults[2]?.pay, 25);
+  assert.equal(stillInTexas.stopPay, 25);
+
+  const custom = calculateStopPay([
+    { state: "TX", stopType: "home", position: 1, payOverride: 40 },
+    { state: "CA", stopType: "pickup", position: 2 },
+  ]);
+  assert.equal(custom.stopResults[0]?.isPayOverride, true);
+  assert.equal(custom.stopResults[0]?.pay, 40);
+  assert.equal(custom.stopResults[0]?.reason, "Custom stop pay");
+  assert.equal(custom.stopResults[1]?.reason, "First California pickup is free");
+  assert.equal(custom.stopPay, 40);
+  assert.equal(parseStopType("home"), "home");
 });
 
 test("re-entering a state starts a new free pickup and free delivery", () => {

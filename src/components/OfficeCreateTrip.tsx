@@ -3,7 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { todayInput } from "@/lib/dates";
-import { odometerInput, readOdometer } from "@/lib/odometer";
+import { readOdometer } from "@/lib/odometer";
+import { useStartMiles } from "@/lib/use-start-miles";
 import type { DriverRow, TruckRow } from "@/lib/types";
 
 export function OfficeCreateTrip({ drivers, trucks }: { drivers: DriverRow[]; trucks: TruckRow[] }) {
@@ -11,7 +12,7 @@ export function OfficeCreateTrip({ drivers, trucks }: { drivers: DriverRow[]; tr
   const [driverId, setDriverId] = useState(drivers[0]?.id ?? "");
   const [truckId, setTruckId] = useState(trucks.find((truck) => truck.active)?.id ?? "");
   const [startDate, setStartDate] = useState(todayInput());
-  const [miles, setMiles] = useState("");
+  const { miles, note: milesNote, onMiles } = useStartMiles(trucks, truckId);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -83,7 +84,8 @@ export function OfficeCreateTrip({ drivers, trucks }: { drivers: DriverRow[]; tr
       </label>
       <label className="field">
         <span className="label">Starting miles</span>
-        <input className="input" type="text" inputMode="numeric" value={miles} onChange={(event) => setMiles(odometerInput(event.target.value))} required />
+        <input className="input" type="text" inputMode="numeric" value={miles} onChange={(event) => onMiles(event.target.value)} required />
+        {milesNote ? <span className="muted">{milesNote}</span> : null}
       </label>
       {error ? <p className="banner banner-error" role="alert">{error}</p> : null}
       <button className="btn btn-primary btn-block" disabled={busy || drivers.length === 0 || trucks.length === 0}>

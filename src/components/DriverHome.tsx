@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { todayInput, prettyDate, formatMiles } from "@/lib/dates";
 import { compressImage } from "@/lib/compress";
-import { odometerInput, readOdometer } from "@/lib/odometer";
+import { readOdometer } from "@/lib/odometer";
+import { useStartMiles } from "@/lib/use-start-miles";
 import { formatMoney } from "@/lib/pay";
 import type { DriverTrip, DriverTripSummary, TruckRow } from "@/lib/types";
 import { Shell } from "./Shell";
@@ -31,7 +32,7 @@ export function DriverHome({
   const router = useRouter();
   const [truckId, setTruckId] = useState("");
   const [startDate, setStartDate] = useState(todayInput());
-  const [miles, setMiles] = useState("");
+  const { miles, note: milesNote, onMiles } = useStartMiles(trucks, truckId);
   const [photo, setPhoto] = useState<string | null>(null);
   const [isTeam, setIsTeam] = useState(false);
   const [coDriverId, setCoDriverId] = useState("");
@@ -142,7 +143,8 @@ export function DriverHome({
           />
           <label className="field">
             <span className="label">Starting miles</span>
-            <input className="input" type="text" inputMode="numeric" value={miles} onChange={(event) => setMiles(odometerInput(event.target.value))} placeholder="Odometer" />
+            <input className="input" type="text" inputMode="numeric" value={miles} onChange={(event) => onMiles(event.target.value)} placeholder="Odometer" />
+            {milesNote ? <span className="muted">{milesNote}</span> : null}
           </label>
           <div className="field">
             <span className="label">Odometer photo (optional)</span>

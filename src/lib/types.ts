@@ -141,4 +141,6 @@ export type TruckRow = {
   id: string;
   number: string;
   active: boolean;
+  /** Ending miles of the most recently closed trip on this truck, if there is one. */
+  lastEndMiles: number | null;
 };

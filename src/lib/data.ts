@@ -3,6 +3,7 @@ import { HttpError } from "./http";
 import { MAX_STOPS } from "./constants";
 import type { StopKind } from "./pay";
 import { summarizeTrips, tripSearchSql, type TripSummary } from "./trip-search";
+import { LAST_CLOSED_ODOMETER_JOIN, truckListSql } from "./truck-miles";
 import type { DriverRow, TripView, TruckRow } from "./types";
 
 type Row = Record<string, unknown>;
@@ -281,20 +282,31 @@ export async function updateDriver(
   }
 }
 
+function truckRow(row: Row): TruckRow {
+  return {
+    id: text(row.id),
+    number: text(row.number),
+    active: flag(row.active),
+    lastEndMiles: numOrNull(row.last_end_miles),
+  };
+}
+
 export async function listTrucks(activeOnly = false): Promise<TruckRow[]> {
-  const rows = await sql<Row>(
-    `select id::text as id, number, active from trucks
-     ${activeOnly ? "where active = true" : ""}
-     order by length(number), number`,
-  );
-  return rows.map((row) => ({ id: text(row.id), number: text(row.number), active: flag(row.active) }));
+  const rows = await sql<Row>(truckListSql(activeOnly));
+  return rows.map(truckRow);
 }
 
 export async function getTruck(id: string): Promise<TruckRow | null> {
-  const rows = await sql<Row>(`select id::text as id, number, active from trucks where id = $1`, [id]);
+  const rows = await sql<Row>(
+    `select t.id::text as id, t.number, t.active, latest.end_odometer::text as last_end_miles
+     from trucks t
+     ${LAST_CLOSED_ODOMETER_JOIN}
+     where t.id = $1`,
+    [id],
+  );
   const row = rows[0];
   if (!row) return null;
-  return { id: text(row.id), number: text(row.number), active: flag(row.active) };
+  return truckRow(row);
 }
 
 export async function createTruck(number: string) {

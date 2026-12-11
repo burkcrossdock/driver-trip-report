@@ -3,6 +3,7 @@ import { getTrip } from "@/lib/data";
 import { officeUpdateFields } from "@/lib/office";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { settleClosedTrip } from "@/lib/pay";
+import { normalizeTeam } from "@/lib/team";
 import { asRecord, parseDate, parseNotes, parseOdometer, parseOptionalInt, parseOptionalMoney, parsePaidVia, parseRate } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -45,6 +46,16 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const endOdometer = body.endOdometer == null || body.endOdometer === ""
       ? null
       : parseOdometer(body.endOdometer, "the ending miles");
+    const team = normalizeTeam({
+      isTeam: body.isTeam == null ? existing.isTeam : body.isTeam === true,
+      driverId,
+      coDriverId: body.coDriverId == null ? existing.coDriverId : (typeof body.coDriverId === "string" && body.coDriverId ? body.coDriverId : null),
+      teamPayMode: body.teamPayMode == null ? existing.teamPayMode : (typeof body.teamPayMode === "string" ? body.teamPayMode : null),
+      teamPayRecipientId: body.teamPayRecipientId == null
+        ? existing.teamPayRecipientId
+        : (typeof body.teamPayRecipientId === "string" && body.teamPayRecipientId ? body.teamPayRecipientId : null),
+      requirePayChoice: existing.status === "closed" || endDate != null,
+    });
     await officeUpdateFields(id, { role: "admin", label: "Office" }, body.confirmPaid === true, {
       driverId,
       truckId,
@@ -60,6 +71,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       notes: parseNotes(body.notes),
       paidOn,
       paidVia,
+      ...team,
     });
     const trip = await getTrip(id);
     return json({ trip, settlement: trip ? settleClosedTrip(trip) : null });

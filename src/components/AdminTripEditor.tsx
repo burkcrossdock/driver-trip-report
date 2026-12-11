@@ -7,7 +7,9 @@ import { formatMiles, monthDayYear, prettyDate, prettyWhen, todayInput } from "@
 import { odometerInput, readOdometer } from "@/lib/odometer";
 import { calculateStopPay, formatMoney, settleClosedTrip, stopPayText, stopTypeLabel } from "@/lib/pay";
 import type { DriverRow, TripView, TruckRow } from "@/lib/types";
+import { buildPayouts } from "@/lib/team";
 import { OfficeTripTools } from "./OfficeTripTools";
+import { TeamFields } from "./TeamFields";
 import { PhotoView } from "./PhotoView";
 
 const labels = Object.fromEntries(RECEIPT_CATEGORIES.map((item) => [item.id, item.label]));
@@ -31,6 +33,10 @@ export function AdminTripEditor({
   const router = useRouter();
   const rule = useMemo(() => calculateStopPay(trip.stops), [trip.stops]);
   const [driverId, setDriverId] = useState(trip.driverId);
+  const [isTeam, setIsTeam] = useState(trip.isTeam);
+  const [coDriverId, setCoDriverId] = useState(trip.coDriverId ?? "");
+  const [teamPayMode, setTeamPayMode] = useState<"split" | "single">(trip.teamPayMode ?? "split");
+  const [recipientId, setRecipientId] = useState(trip.teamPayRecipientId ?? trip.driverId);
   const [truckId, setTruckId] = useState(trip.truckId);
   const [startDate, setStartDate] = useState(trip.startDate);
   const [endDate, setEndDate] = useState(trip.endDate ?? "");
@@ -106,6 +112,10 @@ export function AdminTripEditor({
           confirmPaid: trip.paidOn ? confirmPaid : true,
           driverId,
           truckId,
+          isTeam,
+          coDriverId: isTeam ? coDriverId : null,
+          teamPayMode: isTeam ? teamPayMode : null,
+          teamPayRecipientId: isTeam && teamPayMode === "single" ? recipientId : null,
           startDate,
           endDate: endDate || null,
           startOdometer: startMiles,
@@ -202,6 +212,23 @@ export function AdminTripEditor({
               );
             })}
             <div className="total-line"><dt>Total pay</dt><dd>{formatMoney(preview.totalPay)}</dd></div>
+            {trip.isTeam ? buildPayouts({
+              driverId: trip.driverId,
+              driverName: trip.driverName,
+              coDriverId: trip.coDriverId,
+              coDriverName: trip.coDriverName,
+              isTeam: trip.isTeam,
+              teamPayMode: trip.teamPayMode,
+              teamPayRecipientId: trip.teamPayRecipientId,
+              miles: preview.totalMiles,
+              mileagePay: preview.perMile,
+              stopPay: preview.stopPay,
+              tips: preview.tips,
+              reimburse: preview.reimburse,
+              adjustments: trip.adjustments.map((item) => ({ amount: item.amount, driverId: item.driverId })),
+            }).map((payout) => (
+              <div key={payout.driverId}><dt>{trip.teamPayMode === "single" ? `All pay to ${payout.driverName}` : payout.driverName}</dt><dd>{formatMoney(payout.totalPay)}</dd></div>
+            )) : null}
           </dl> : <p className="muted">Miles and total pay show after an end date and ending miles are saved.</p>}
           {preview?.lines.filter((line) => line.startsWith("Office override") || line.startsWith("Adjustment:")).map((line) => <p key={line}>{line}</p>)}
           <p className="muted">This driver's current rate is {formatMoney(trip.driverCurrentRate)} per mile. The rate below is the one saved on this trip.</p>
@@ -217,6 +244,20 @@ export function AdminTripEditor({
               {trucks.map((truck) => <option key={truck.id} value={truck.id}>{truck.number}</option>)}
             </select>
           </label>
+          <TeamFields
+            isTeam={isTeam}
+            onTeam={setIsTeam}
+            coDriverId={coDriverId}
+            onCoDriver={setCoDriverId}
+            teammates={drivers.filter((driver) => driver.id !== driverId).map((driver) => ({ id: driver.id, name: driver.name }))}
+            showPay
+            teamPayMode={teamPayMode}
+            onPayMode={setTeamPayMode}
+            recipientId={recipientId}
+            onRecipient={setRecipientId}
+            driverId={driverId}
+            driverName={drivers.find((driver) => driver.id === driverId)?.name ?? trip.driverName}
+          />
           <label className="field">
             <span className="label">Start date</span>
             <input className="input" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />

@@ -9,15 +9,20 @@ import { formatMoney } from "@/lib/pay";
 import type { DriverTrip, DriverTripSummary, TruckRow } from "@/lib/types";
 import { Shell } from "./Shell";
 import { SignOutButton } from "./SignOutButton";
+import { TeamFields } from "./TeamFields";
 
 export function DriverHome({
+  driverId,
   driverName,
+  teammates,
   trucks,
   openTrip,
   trips,
   justClosed,
 }: {
+  driverId: string;
   driverName: string;
+  teammates: { id: string; name: string }[];
   trucks: TruckRow[];
   openTrip: DriverTrip | null;
   trips: DriverTripSummary[];
@@ -28,6 +33,8 @@ export function DriverHome({
   const [startDate, setStartDate] = useState(todayInput());
   const [miles, setMiles] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
+  const [isTeam, setIsTeam] = useState(false);
+  const [coDriverId, setCoDriverId] = useState("");
   const [photoNote, setPhotoNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -57,6 +64,10 @@ export function DriverHome({
       setError("Enter the starting miles.");
       return;
     }
+    if (isTeam && !coDriverId) {
+      setError("Pick a co-driver.");
+      return;
+    }
     setBusy(true);
     try {
       const response = await fetch("/api/trips", {
@@ -67,6 +78,8 @@ export function DriverHome({
           startDate,
           startOdometer,
           startPhoto: photo,
+          isTeam,
+          coDriverId: isTeam ? coDriverId : null,
         }),
       });
       const data = (await response.json().catch(() => ({}))) as { error?: string; trip?: { id: string } };
@@ -90,6 +103,7 @@ export function DriverHome({
         <section className="card">
           <p className="kicker">Open trip</p>
           <h2 className="card-title">Truck {openTrip.truckNumber}</h2>
+          {openTrip.isTeam ? <p className="badge badge-park">Team: {openTrip.driverName} & {openTrip.coDriverName}</p> : null}
           <p>Started {prettyDate(openTrip.startDate)}</p>
           <p>Start miles {formatMiles(openTrip.startOdometer)}</p>
           <p>{openTrip.stops.length} stop{openTrip.stops.length === 1 ? "" : "s"}</p>
@@ -117,6 +131,15 @@ export function DriverHome({
             <span className="label">Start date</span>
             <input className="input" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
           </label>
+          <TeamFields
+            isTeam={isTeam}
+            onTeam={setIsTeam}
+            coDriverId={coDriverId}
+            onCoDriver={setCoDriverId}
+            teammates={teammates}
+            driverId={driverId}
+            driverName={driverName}
+          />
           <label className="field">
             <span className="label">Starting miles</span>
             <input className="input" type="text" inputMode="numeric" value={miles} onChange={(event) => setMiles(odometerInput(event.target.value))} placeholder="Odometer" />
@@ -142,7 +165,7 @@ export function DriverHome({
         {trips.map((trip) => (
           <a key={trip.id} className="card" href={`/trip/${trip.id}`}>
             <div className="split">
-              <strong>Truck {trip.truckNumber}</strong>
+              <strong>Truck {trip.truckNumber}{trip.isTeam ? ` · Team ${trip.coDriverName ?? ""}` : ""}</strong>
               <span className={trip.payStatus === "paid" ? "badge badge-free" : trip.payStatus === "open" ? "badge badge-open" : "badge badge-closed"}>
                 {trip.payStatus === "open" ? "Open" : trip.payStatus === "paid" ? "Paid" : "Submitted"}
               </span>

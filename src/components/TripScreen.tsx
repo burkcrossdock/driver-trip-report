@@ -12,7 +12,7 @@ import { SignOutButton } from "./SignOutButton";
 import { StopForm, type StopDraft } from "./StopForm";
 import { CloseTrip } from "./CloseTrip";
 
-export function TripScreen({ trip }: { trip: DriverTrip }) {
+export function TripScreen({ trip, teammates, viewerId }: { trip: DriverTrip; teammates: { id: string; name: string }[]; viewerId: string }) {
   const router = useRouter();
   const locked = trip.status === "closed";
   const stopPay = useMemo(
@@ -94,6 +94,7 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
       action={<SignOutButton />}
     >
       <a className="btn btn-ghost btn-block" href="/">Home</a>
+      {trip.isTeam ? <p className="badge badge-park">Team: {trip.driverName} & {trip.coDriverName}</p> : null}
       {trip.pay ? (
         <section className="card">
           <h2 className="card-title">Pay</h2>
@@ -117,6 +118,13 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
               </div>
             ))}
             <div className="total-line"><dt>Total pay</dt><dd>{formatMoney(trip.pay.totalPay)}</dd></div>
+            {trip.isTeam && trip.teamPayMode === "single" ? <p>Paid 100% to {trip.teamPayRecipientName}.</p> : null}
+            {trip.isTeam && trip.teamPayMode === "split" ? trip.pay.payouts.map((payout) => (
+              <div key={payout.driverId} className={payout.driverId === viewerId ? "total-line" : undefined}>
+                <dt>{payout.driverName} {payout.sharePercent}%</dt>
+                <dd>{formatMoney(payout.totalPay)}</dd>
+              </div>
+            )) : null}
           </dl>
         </section>
       ) : trip.payStatus === "submitted" ? (
@@ -221,7 +229,7 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
         </div>
       ) : null}
       {panel === "close" ? (
-        <CloseTrip trip={trip} onClose={() => setPanel(null)} onClosed={() => router.push("/?closed=1")} />
+        <CloseTrip trip={trip} teammates={teammates} onClose={() => setPanel(null)} onClosed={() => router.push("/?closed=1")} />
       ) : null}
     </Shell>
   );

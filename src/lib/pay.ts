@@ -88,6 +88,10 @@ export type SheetTrip = {
   payRate: number;
   paidOn: string | null;
   paidVia: string | null;
+  isTeam?: boolean;
+  coDriverName?: string | null;
+  teamPayMode?: "split" | "single" | null;
+  teamPayRecipientName?: string | null;
   adjustments?: Array<{ description: string; amount: number; date?: string | null; adjustmentDate?: string | null; createdOn?: string | null }>;
 };
 
@@ -320,6 +324,10 @@ export function sheetRecord(trip: SheetTrip, pay: Settlement): Record<SheetColum
     "TOTAL PAY": formatPlainMoney(pay.totalPay),
     "PAID BY": trip.paidOn ?? "",
     "PAID VIA": trip.paidVia ?? "",
+    TEAM: trip.isTeam ? "Yes" : "",
+    "CO-DRIVER": trip.coDriverName ?? "",
+    "PAY MODE": trip.teamPayMode === "split" ? "Split 50/50" : trip.teamPayMode === "single" ? "Pay to 1 person" : "",
+    "PAY RECIPIENT": trip.teamPayRecipientName ?? "",
   };
 }
 

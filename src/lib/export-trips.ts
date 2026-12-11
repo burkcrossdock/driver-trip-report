@@ -1,5 +1,6 @@
 import { queryTrips, type TripQuery } from "./data";
 import { settleClosedTrip, sheetRecord, stopPayText, toCsv, type Settlement } from "./pay";
+import { buildPayouts } from "./team";
 import type { TripView } from "./types";
 
 export type ExportedTrip = {
@@ -28,6 +29,10 @@ export async function exportClosedTrips(query: TripQuery): Promise<ExportedTrip[
           paidOn: trip.paidOn,
           paidVia: trip.paidVia,
           adjustments: trip.adjustments,
+          isTeam: trip.isTeam,
+          coDriverName: trip.coDriverName,
+          teamPayMode: trip.teamPayMode,
+          teamPayRecipientName: trip.teamPayRecipientName,
         },
         pay,
       ),
@@ -65,6 +70,28 @@ export function publicTrip(row: ExportedTrip) {
       description: item.description,
       amount: item.amount,
       date: item.adjustmentDate ?? item.createdOn,
+      driverId: item.driverId,
     })),
+    isTeam: row.trip.isTeam,
+    coDriverId: row.trip.coDriverId,
+    coDriverName: row.trip.coDriverName,
+    teamPayMode: row.trip.teamPayMode,
+    teamPayRecipientId: row.trip.teamPayRecipientId,
+    teamPayRecipientName: row.trip.teamPayRecipientName,
+    payouts: buildPayouts({
+      driverId: row.trip.driverId,
+      driverName: row.trip.driverName,
+      coDriverId: row.trip.coDriverId,
+      coDriverName: row.trip.coDriverName,
+      isTeam: row.trip.isTeam,
+      teamPayMode: row.trip.teamPayMode,
+      teamPayRecipientId: row.trip.teamPayRecipientId,
+      miles: row.pay.totalMiles,
+      mileagePay: row.pay.perMile,
+      stopPay: row.pay.stopPay,
+      tips: row.pay.tips,
+      reimburse: row.pay.reimburse,
+      adjustments: row.trip.adjustments.map((item) => ({ amount: item.amount, driverId: item.driverId })),
+    }),
   };
 }

@@ -42,6 +42,10 @@ export const SHEET_COLUMNS = [
   "TOTAL PAY",
   "PAID BY",
   "PAID VIA",
+  "TEAM",
+  "CO-DRIVER",
+  "PAY MODE",
+  "PAY RECIPIENT",
 ] as const;
 
 export type SheetColumn = (typeof SHEET_COLUMNS)[number];

@@ -3,6 +3,7 @@ import { addStops, getTrip } from "@/lib/data";
 import { recordAudit } from "@/lib/office";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { driverView } from "@/lib/driver-view";
+import { driverCanAccess } from "@/lib/team";
 import { asRecord, parseCity, parseLocalDateTime, parseState, parseStopType } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -13,7 +14,7 @@ async function ownOpenTrip(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   if (!isUuid(id)) throw new HttpError(404, "Trip not found.");
   const trip = await getTrip(id);
-  if (!trip || trip.driverId !== session.driverId) throw new HttpError(404, "Trip not found.");
+  if (!trip || !driverCanAccess(trip, session.driverId)) throw new HttpError(404, "Trip not found.");
   if (trip.status !== "open") throw new HttpError(400, "This trip is closed.");
   return { session, trip };
 }

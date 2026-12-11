@@ -1,4 +1,5 @@
 import { settleClosedTrip } from "./pay";
+import { buildPayouts } from "./team";
 import type { DriverPay, DriverPayStatus, DriverTrip, DriverTripSummary, TripView } from "./types";
 
 export function driverPayStatus(trip: Pick<TripView, "status" | "paidOn" | "paidVia">): DriverPayStatus {
@@ -29,6 +30,21 @@ function paidBreakdown(trip: TripView): DriverPay | null {
     })),
     adjustmentTotal: pay.adjustmentTotal,
     totalPay: pay.totalPay,
+    payouts: buildPayouts({
+      driverId: trip.driverId,
+      driverName: trip.driverName,
+      coDriverId: trip.coDriverId,
+      coDriverName: trip.coDriverName,
+      isTeam: trip.isTeam,
+      teamPayMode: trip.teamPayMode,
+      teamPayRecipientId: trip.teamPayRecipientId,
+      miles: pay.totalMiles,
+      mileagePay: pay.perMile,
+      stopPay: pay.stopPay,
+      tips: pay.tips,
+      reimburse: pay.reimburse,
+      adjustments: trip.adjustments.map((item) => ({ amount: item.amount, driverId: item.driverId })),
+    }),
     paidOn: trip.paidOn,
     paidVia: trip.paidVia,
   };
@@ -41,7 +57,10 @@ export function driverView(trip: TripView): DriverTrip {
     id: trip.id,
     status: trip.status,
     payStatus: driverPayStatus(trip),
+    driverId: trip.driverId,
     driverName: trip.driverName,
+    coDriverId: trip.coDriverId,
+    teamPayRecipientId: trip.teamPayRecipientId,
     truckNumber: trip.truckNumber,
     startDate: trip.startDate,
     startOdometer: trip.startOdometer,
@@ -50,6 +69,10 @@ export function driverView(trip: TripView): DriverTrip {
     endOdometer: trip.endOdometer,
     endPhotoId: trip.endPhotoId,
     notes: trip.notes,
+    isTeam: trip.isTeam,
+    coDriverName: trip.coDriverName,
+    teamPayMode: trip.teamPayMode,
+    teamPayRecipientName: trip.teamPayRecipientName,
     stops: trip.stops,
     receipts: trip.receipts.map((receipt) => ({
       id: receipt.id,
@@ -70,5 +93,7 @@ export function driverTripSummary(trip: TripView): DriverTripSummary {
     endDate: trip.endDate,
     payStatus: driverPayStatus(trip),
     totalPay: pay ? pay.totalPay : null,
+    isTeam: trip.isTeam,
+    coDriverName: trip.coDriverName,
   };
 }

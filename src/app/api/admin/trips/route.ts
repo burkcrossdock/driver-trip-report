@@ -4,6 +4,7 @@ import { officeCreateTrip } from "@/lib/office";
 import { tripQueryFromFields } from "@/lib/filters";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { settleClosedTrip } from "@/lib/pay";
+import { normalizeTeam } from "@/lib/team";
 import { asRecord, parseDate, parseOdometer, parsePhoto, parseRate } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -37,6 +38,14 @@ export async function POST(request: Request) {
     const truck = await getTruck(truckId);
     if (!driver) throw new HttpError(400, "Pick a driver.");
     if (!truck) throw new HttpError(400, "Pick a truck.");
+    const team = normalizeTeam({
+      isTeam: body.isTeam === true,
+      driverId,
+      coDriverId: typeof body.coDriverId === "string" ? body.coDriverId : null,
+      teamPayMode: typeof body.teamPayMode === "string" ? body.teamPayMode : null,
+      teamPayRecipientId: typeof body.teamPayRecipientId === "string" ? body.teamPayRecipientId : null,
+      requirePayChoice: false,
+    });
     const id = await officeCreateTrip({ role: "admin", label: "Office" }, {
       driverId,
       truckId,
@@ -44,6 +53,7 @@ export async function POST(request: Request) {
       startOdometer: parseOdometer(body.startOdometer, "the starting miles"),
       payRate: body.payRate == null || body.payRate === "" ? driver.payRate : parseRate(body.payRate),
       startPhoto: parsePhoto(body.startPhoto, "The starting odometer photo", false),
+      ...team,
     });
     return json({ id });
   } catch (error) {

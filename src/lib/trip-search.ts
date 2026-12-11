@@ -12,14 +12,15 @@ export function tripSearchSql(q: string): { sql: string; params: string[] } | nu
   if (/^\d+$/.test(text)) {
     const pattern = likePattern(text);
     return {
-      sql: "(tr.number like ? escape '\\' or lower(d.name) like lower(?) escape '\\')",
-      params: [pattern, pattern],
+      sql: "(tr.number like ? escape '\\' or lower(d.name) like lower(?) escape '\\' or lower(coalesce(cd.name, '')) like lower(?) escape '\\')",
+      params: [pattern, pattern, pattern],
     };
   }
   const tokens = text.split(/\s+/);
+  const name = "(lower(d.name) like lower(?) escape '\\' or lower(coalesce(cd.name, '')) like lower(?) escape '\\')";
   return {
-    sql: tokens.map(() => "lower(d.name) like lower(?) escape '\\'").join(" and "),
-    params: tokens.map(likePattern),
+    sql: tokens.map(() => name).join(" and "),
+    params: tokens.flatMap((token) => [likePattern(token), likePattern(token)]),
   };
 }
 

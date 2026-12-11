@@ -1,8 +1,9 @@
 import { requireDriver } from "@/lib/auth";
-import { createTrip, getDriverAuth, getTrip, getTruck } from "@/lib/data";
+import { createTrip, getDriverAuth, getTrip, getTruck, listDriverOptions } from "@/lib/data";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { driverView } from "@/lib/driver-view";
 import { recordAudit } from "@/lib/office";
+import { normalizeTeam } from "@/lib/team";
 import { asRecord, parseDate, parseOdometer, parsePhoto } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -23,6 +24,22 @@ export async function POST(request: Request) {
     const startDate = parseDate(body.startDate, "the start date");
     const startOdometer = parseOdometer(body.startOdometer, "the starting miles");
     const startPhoto = parsePhoto(body.startPhoto, "The starting odometer photo", false);
+    const isTeam = body.isTeam === true;
+    const coDriverId = typeof body.coDriverId === "string" ? body.coDriverId : null;
+    if (isTeam) {
+      const teammates = await listDriverOptions();
+      if (!teammates.some((person) => person.id === coDriverId && person.id !== session.driverId)) {
+        throw new HttpError(400, "Pick a co-driver who is not you.");
+      }
+    }
+    const team = normalizeTeam({
+      isTeam,
+      driverId: session.driverId,
+      coDriverId,
+      teamPayMode: typeof body.teamPayMode === "string" ? body.teamPayMode : null,
+      teamPayRecipientId: typeof body.teamPayRecipientId === "string" ? body.teamPayRecipientId : null,
+      requirePayChoice: false,
+    });
     const id = await createTrip({
       driverId: session.driverId,
       truckId,
@@ -30,6 +47,7 @@ export async function POST(request: Request) {
       startOdometer,
       payRate: driver.payRate,
       startPhoto,
+      ...team,
     });
     await recordAudit(id, { role: "driver", label: session.driverName }, "Started the trip.");
     const trip = await getTrip(id);

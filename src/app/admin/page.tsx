@@ -21,7 +21,8 @@ function TripCard({ trip }: { trip: TripView }) {
   return (
     <article className="card">
       <div className="split">
-        <strong>{trip.driverName}</strong>
+        <strong>{trip.isTeam && trip.coDriverName ? `${trip.driverName} + ${trip.coDriverName}` : trip.driverName}</strong>
+        {trip.isTeam ? <span className="badge badge-park">Team</span> : null}
         <span className={trip.status === "open" ? "badge badge-open" : "badge badge-closed"}>
           {trip.paidOn ? "Paid" : trip.status === "open" ? "Open" : "Closed"}
         </span>

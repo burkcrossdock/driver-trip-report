@@ -103,6 +103,11 @@ export async function listActiveDrivers(): Promise<{ id: string; name: string }[
   return rows.map((row) => ({ id: text(row.id), name: text(row.name) }));
 }
 
+export async function listDriverOptions(): Promise<{ id: string; name: string }[]> {
+  const rows = await sql<Row>(`select id::text as id, name from drivers where active = true order by name`);
+  return rows.map((row) => ({ id: text(row.id), name: text(row.name) }));
+}
+
 export async function listDrivers(): Promise<DriverRow[]> {
   const rows = await sql<Row>(
     `select id::text as id, name, phone, pay_rate::text as pay_rate, active,
@@ -347,6 +352,7 @@ export async function resetAdminFailures() {
 export type TripQuery = {
   id?: string;
   driverId?: string;
+  participantId?: string;
   truckId?: string;
   driverName?: string;
   truckNumber?: string;
@@ -378,6 +384,7 @@ function tripFilter(query: TripQuery) {
   if (query.id) add("t.id = ?::uuid", query.id);
   if (query.status === "open" || query.status === "closed") clauses.push(`t.status = '${query.status}'`);
   if (query.driverId) add("t.driver_id = ?::uuid", query.driverId);
+  if (query.participantId) addMany("(t.driver_id = ?::uuid or t.co_driver_id = ?::uuid)", [query.participantId, query.participantId]);
   if (query.truckId) add("t.truck_id = ?::uuid", query.truckId);
   if (query.driverName) add("lower(d.name) = lower(?)", query.driverName);
   if (query.truckNumber) add("tr.number = ?", query.truckNumber);
@@ -425,6 +432,12 @@ function mapTrip(
     paidOn: dateText(row.paid_on),
     paidVia: paidVia === "ACH" || paidVia === "Zelle" ? paidVia : null,
     closedAt: textOrNull(row.closed_at),
+    isTeam: flag(row.is_team),
+    coDriverId: textOrNull(row.co_driver_id),
+    coDriverName: textOrNull(row.co_driver_name),
+    teamPayMode: row.team_pay_mode === "split" || row.team_pay_mode === "single" ? row.team_pay_mode : null,
+    teamPayRecipientId: textOrNull(row.team_pay_recipient_id),
+    teamPayRecipientName: textOrNull(row.team_pay_recipient_name),
     stops,
     receipts,
     adjustments,
@@ -448,9 +461,14 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
             t.paid_stop_count_override, t.stop_pay_override::text as stop_pay_override,
             t.reimburse_override::text as reimburse_override,
             to_char(t.paid_on, 'YYYY-MM-DD') as paid_on, t.paid_via,
-            to_char(t.closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as closed_at
+            to_char(t.closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as closed_at,
+            t.is_team, t.co_driver_id::text as co_driver_id, cd.name as co_driver_name,
+            t.team_pay_mode, t.team_pay_recipient_id::text as team_pay_recipient_id,
+            payee.name as team_pay_recipient_name
      from trips t
      join drivers d on d.id = t.driver_id
+     left join drivers cd on cd.id = t.co_driver_id
+     left join drivers payee on payee.id = t.team_pay_recipient_id
      join trucks tr on tr.id = t.truck_id
      where ${filter.where}
      ${filter.order}
@@ -511,7 +529,8 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
   const adjustments = await sql<Row>(
     `select a.trip_id::text as trip_id, a.id::text as id, a.description, a.amount::text as amount,
             to_char(a.adjustment_date, 'YYYY-MM-DD') as adjustment_date,
-            to_char(a.created_at at time zone 'America/Los_Angeles', 'YYYY-MM-DD') as created_on
+            to_char(a.created_at at time zone 'America/Los_Angeles', 'YYYY-MM-DD') as created_on,
+            a.driver_id::text as adjustment_driver_id
      from adjustments a
      where a.trip_id in (${idSql})
      order by coalesce(a.adjustment_date, (a.created_at at time zone 'America/Los_Angeles')::date), a.created_at`,
@@ -537,6 +556,7 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
       amount: num(row.amount),
       adjustmentDate: dateText(row.adjustment_date),
       createdOn: dateText(row.created_on),
+      driverId: textOrNull(row.adjustment_driver_id),
     });
     adjustmentsByTrip.set(tripId, list);
   }
@@ -581,6 +601,7 @@ export async function queryTripScope(query: TripQuery): Promise<{
             min(tr.number) as truck_number
      from trips t
      join drivers d on d.id = t.driver_id
+     left join drivers cd on cd.id = t.co_driver_id
      join trucks tr on tr.id = t.truck_id
      where ${filter.where}`,
     filter.params,
@@ -619,18 +640,28 @@ export async function getTrip(id: string): Promise<TripView | null> {
 export async function loadDriverHome(driverId: string) {
   const [trucks, trips] = await Promise.all([
     listTrucks(true),
-    queryTrips({ driverId, order: "desc", limit: 200 }),
+    queryTrips({ participantId: driverId, order: "desc", limit: 200 }),
   ]);
   return { trucks, openTrip: trips.find((trip) => trip.status === "open") ?? null, trips };
 }
 
+async function driverHasOpenTrip(query: Sql, driverId: string): Promise<boolean> {
+  const rows = await query<Row>(
+    `select id::text as id from trips where status = 'open' and (driver_id = $1 or co_driver_id = $1) limit 1`,
+    [driverId],
+  );
+  return rows.length > 0;
+}
+
 async function lockOpenTrip(query: Sql, tripId: string, driverId: string) {
   const rows = await query<Row>(
-    `select status, driver_id::text as driver_id from trips where id = $1 for update`,
+    `select status, driver_id::text as driver_id, is_team, co_driver_id::text as co_driver_id
+     from trips where id = $1 for update`,
     [tripId],
   );
   const row = rows[0];
-  if (!row || text(row.driver_id) !== driverId) throw new HttpError(404, "Trip not found.");
+  const onTrip = row && (text(row.driver_id) === driverId || (flag(row.is_team) && textOrNull(row.co_driver_id) === driverId));
+  if (!onTrip) throw new HttpError(404, "Trip not found.");
   if (row.status !== "open") throw new HttpError(400, "This trip is closed.");
 }
 
@@ -641,14 +672,39 @@ export async function createTrip(input: {
   startOdometer: number;
   payRate: number;
   startPhoto: Buffer | null;
+  isTeam?: boolean;
+  coDriverId?: string | null;
+  teamPayMode?: "split" | "single" | null;
+  teamPayRecipientId?: string | null;
 }): Promise<string> {
   try {
     return await withTransaction(async (query) => {
+      if (await driverHasOpenTrip(query, input.driverId)) {
+        throw new HttpError(400, "You already have an open trip.");
+      }
+      if (input.isTeam && input.coDriverId) {
+        if (await driverHasOpenTrip(query, input.coDriverId)) {
+          throw new HttpError(400, "That co-driver already has an open trip.");
+        }
+      }
       const id = crypto.randomUUID();
       await query(
-        `insert into trips (id, driver_id, truck_id, status, start_date, start_odometer, pay_rate)
-         values ($1, $2, $3, 'open', $4::date, $5, $6)`,
-        [id, input.driverId, input.truckId, input.startDate, input.startOdometer, input.payRate],
+        `insert into trips (
+           id, driver_id, truck_id, status, start_date, start_odometer, pay_rate,
+           is_team, co_driver_id, team_pay_mode, team_pay_recipient_id
+         ) values ($1, $2, $3, 'open', $4::date, $5, $6, $7, $8, $9, $10)`,
+        [
+          id,
+          input.driverId,
+          input.truckId,
+          input.startDate,
+          input.startOdometer,
+          input.payRate,
+          input.isTeam === true,
+          input.isTeam ? input.coDriverId ?? null : null,
+          input.isTeam ? input.teamPayMode ?? "split" : null,
+          input.isTeam && input.teamPayMode === "single" ? input.teamPayRecipientId ?? null : null,
+        ],
       );
       if (input.startPhoto) {
         const photoId = crypto.randomUUID();
@@ -750,10 +806,23 @@ export async function closeTrip(
     endPhoto: Buffer | null;
     notes: string;
     receipts: { category: string; amount: number | null; photo: Buffer }[];
+    isTeam: boolean;
+    coDriverId: string | null;
+    teamPayMode: "split" | "single" | null;
+    teamPayRecipientId: string | null;
   },
 ) {
   await withTransaction(async (query) => {
     await lockOpenTrip(query, tripId, driverId);
+    if (input.isTeam && input.coDriverId) {
+      const busy = await query<Row>(
+        `select id::text as id from trips
+         where status = 'open' and id <> $1 and (driver_id = $2 or co_driver_id = $2)
+         limit 1`,
+        [tripId, input.coDriverId],
+      );
+      if (busy.length > 0) throw new HttpError(400, "That co-driver already has an open trip.");
+    }
     let endPhotoId: string | null = null;
     if (input.endPhoto) {
       endPhotoId = crypto.randomUUID();
@@ -776,10 +845,21 @@ export async function closeTrip(
     const updated = await query(
       `update trips
        set status = 'closed', end_date = $2::date, end_odometer = $3, end_photo_id = $4,
-           notes = $5, closed_at = now()
+           notes = $5, closed_at = now(),
+           is_team = $6, co_driver_id = $7, team_pay_mode = $8, team_pay_recipient_id = $9
        where id = $1 and status = 'open'
        returning id::text`,
-      [tripId, input.endDate, input.endOdometer, endPhotoId, input.notes],
+      [
+        tripId,
+        input.endDate,
+        input.endOdometer,
+        endPhotoId,
+        input.notes,
+        input.isTeam,
+        input.coDriverId,
+        input.teamPayMode,
+        input.teamPayRecipientId,
+      ],
     );
     if (updated.length === 0) throw new HttpError(400, "This trip is already closed.");
   });
@@ -821,7 +901,7 @@ export async function updateTripOffice(
 
 export async function getPhotoForViewer(photoId: string, viewer: { role: "driver" | "admin"; driverId?: string }) {
   const rows = await sql<Row>(
-    `select p.bytes, t.driver_id::text as driver_id
+    `select p.bytes, t.driver_id::text as driver_id, t.is_team, t.co_driver_id::text as co_driver_id
      from photos p
      join trips t on t.id = p.trip_id
      where p.id = $1`,
@@ -829,7 +909,9 @@ export async function getPhotoForViewer(photoId: string, viewer: { role: "driver
   );
   const row = rows[0];
   if (!row) return null;
-  if (viewer.role === "driver" && text(row.driver_id) !== viewer.driverId) return null;
+  const allowed = viewer.role !== "driver" || text(row.driver_id) === viewer.driverId
+    || (flag(row.is_team) && textOrNull(row.co_driver_id) === viewer.driverId);
+  if (!allowed) return null;
   return bytesOf(row.bytes);
 }
 

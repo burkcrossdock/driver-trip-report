@@ -22,6 +22,8 @@ export type AdjustmentView = {
   adjustmentDate: string | null;
   /** Pacific calendar date from created_at, used when adjustmentDate is null. */
   createdOn: string | null;
+  /** Set when a split-team adjustment belongs to one driver. Null means shared. */
+  driverId: string | null;
 };
 
 export type AuditView = {
@@ -55,6 +57,12 @@ export type TripView = {
   paidOn: string | null;
   paidVia: "ACH" | "Zelle" | null;
   closedAt: string | null;
+  isTeam: boolean;
+  coDriverId: string | null;
+  coDriverName: string | null;
+  teamPayMode: "split" | "single" | null;
+  teamPayRecipientId: string | null;
+  teamPayRecipientName: string | null;
   stops: StopView[];
   receipts: ReceiptView[];
   adjustments: AdjustmentView[];
@@ -79,13 +87,17 @@ export type DriverPay = {
   totalPay: number;
   paidOn: string;
   paidVia: "ACH" | "Zelle";
+  payouts: import("./team").Payout[];
 };
 
 export type DriverTrip = {
   id: string;
   status: "open" | "closed";
   payStatus: DriverPayStatus;
+  driverId: string;
   driverName: string;
+  coDriverId: string | null;
+  teamPayRecipientId: string | null;
   truckNumber: string;
   startDate: string;
   startOdometer: number;
@@ -94,6 +106,10 @@ export type DriverTrip = {
   endOdometer: number | null;
   endPhotoId: string | null;
   notes: string;
+  isTeam: boolean;
+  coDriverName: string | null;
+  teamPayMode: "split" | "single" | null;
+  teamPayRecipientName: string | null;
   stops: StopView[];
   receipts: ReceiptView[];
   pay: DriverPay | null;
@@ -106,6 +122,8 @@ export type DriverTripSummary = {
   endDate: string | null;
   payStatus: DriverPayStatus;
   totalPay: number | null;
+  isTeam: boolean;
+  coDriverName: string | null;
 };
 
 export type DriverRow = {

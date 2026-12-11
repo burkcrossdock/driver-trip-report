@@ -35,12 +35,18 @@ test("a closed trip payload uses the settlement totals and the office url", () =
     paidOn: null,
     paidVia: null,
     closedAt: "2026-12-04T18:00:00Z",
+    isTeam: false,
+    coDriverId: null,
+    coDriverName: null,
+    teamPayMode: null,
+    teamPayRecipientId: null,
+    teamPayRecipientName: null,
     stops: [
       { id: "1", position: 1, occurredLocal: "2026-11-28T08:00", city: "Farmers Branch", state: "TX", stopType: "delivery" },
       { id: "2", position: 2, occurredLocal: "2026-11-28T10:00", city: "Arlington", state: "TX", stopType: "delivery" },
     ],
     receipts: [],
-    adjustments: [{ id: "a", description: "advance deduction", amount: -50, adjustmentDate: null, createdOn: "2026-12-04" }],
+    adjustments: [{ id: "a", description: "advance deduction", amount: -50, adjustmentDate: null, createdOn: "2026-12-04", driverId: null }],
     audit: [],
   };
   const payload = tripClosedPayload(trip);

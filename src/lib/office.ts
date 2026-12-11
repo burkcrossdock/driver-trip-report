@@ -55,6 +55,10 @@ export async function officeUpdateFields(
     notes: string;
     paidOn: string | null;
     paidVia: "ACH" | "Zelle" | null;
+    isTeam: boolean;
+    coDriverId: string | null;
+    teamPayMode: "split" | "single" | null;
+    teamPayRecipientId: string | null;
   },
 ) {
   if (input.endOdometer != null && input.endOdometer < input.startOdometer) {
@@ -71,7 +75,8 @@ export async function officeUpdateFields(
            driver_id = $2, truck_id = $3, start_date = $4::date, end_date = $5::date,
            start_odometer = $6, end_odometer = $7, pay_rate = $8, tips = $9,
            paid_stop_count_override = $10, stop_pay_override = $11, reimburse_override = $12,
-           notes = $13, paid_on = $14::date, paid_via = $15
+           notes = $13, paid_on = $14::date, paid_via = $15,
+           is_team = $16, co_driver_id = $17, team_pay_mode = $18, team_pay_recipient_id = $19
          where id = $1
          returning id::text`,
         [
@@ -90,6 +95,10 @@ export async function officeUpdateFields(
           input.notes,
           input.paidOn,
           input.paidVia,
+          input.isTeam,
+          input.coDriverId,
+          input.teamPayMode,
+          input.teamPayRecipientId,
         ],
       );
       if (rows.length === 0) throw new HttpError(404, "Trip not found.");
@@ -111,6 +120,10 @@ export async function officeCreateTrip(
     startOdometer: number;
     payRate: number;
     startPhoto: Buffer | null;
+    isTeam?: boolean;
+    coDriverId?: string | null;
+    teamPayMode?: "split" | "single" | null;
+    teamPayRecipientId?: string | null;
   },
 ) {
   const id = await createTrip({ ...input, driverId: input.driverId });
@@ -270,13 +283,13 @@ export async function officeAddAdjustment(
   tripId: string,
   actor: OfficeActor,
   confirmPaid: boolean,
-  item: { description: string; amount: number; adjustmentDate: string },
+  item: { description: string; amount: number; adjustmentDate: string; driverId: string | null },
 ) {
   await withTransaction(async (query) => {
     await lockTrip(query, tripId, confirmPaid);
     await query(
-      `insert into adjustments (id, trip_id, description, amount, adjustment_date) values ($1, $2, $3, $4, $5::date)`,
-      [crypto.randomUUID(), tripId, item.description, item.amount, item.adjustmentDate],
+      `insert into adjustments (id, trip_id, description, amount, adjustment_date, driver_id) values ($1, $2, $3, $4, $5::date, $6)`,
+      [crypto.randomUUID(), tripId, item.description, item.amount, item.adjustmentDate, item.driverId],
     );
     await writeAudit(query, tripId, actor, `Added adjustment "${item.description}" (${item.amount}) on ${item.adjustmentDate}.`);
   });
@@ -287,16 +300,16 @@ export async function officeUpdateAdjustment(
   actor: OfficeActor,
   confirmPaid: boolean,
   adjustmentId: string,
-  item: { description: string; amount: number; adjustmentDate: string },
+  item: { description: string; amount: number; adjustmentDate: string; driverId: string | null },
 ) {
   await withTransaction(async (query) => {
     await lockTrip(query, tripId, confirmPaid);
     const updated = await query(
       `update adjustments
-       set description = $3, amount = $4, adjustment_date = $5::date
+       set description = $3, amount = $4, adjustment_date = $5::date, driver_id = $6
        where id = $1 and trip_id = $2
        returning id::text`,
-      [adjustmentId, tripId, item.description, item.amount, item.adjustmentDate],
+      [adjustmentId, tripId, item.description, item.amount, item.adjustmentDate, item.driverId],
     );
     if (updated.length === 0) throw new HttpError(404, "That adjustment is not on this trip.");
     await writeAudit(query, tripId, actor, `Edited adjustment "${item.description}" (${item.amount}) on ${item.adjustmentDate}.`);

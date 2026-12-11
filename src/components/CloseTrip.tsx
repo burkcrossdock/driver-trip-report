@@ -7,6 +7,7 @@ import { formatMiles, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
 import { stopTypeLabel } from "@/lib/pay";
 import { odometerInput, readOdometer } from "@/lib/odometer";
 import type { DriverTrip } from "@/lib/types";
+import { TeamFields } from "./TeamFields";
 
 type DraftReceipt = {
   key: string;
@@ -19,10 +20,12 @@ const labels = Object.fromEntries(RECEIPT_CATEGORIES.map((item) => [item.id, ite
 
 export function CloseTrip({
   trip,
+  teammates,
   onClose,
   onClosed,
 }: {
   trip: DriverTrip;
+  teammates: { id: string; name: string }[];
   onClose: () => void;
   onClosed: () => void;
 }) {
@@ -38,6 +41,10 @@ export function CloseTrip({
   const [step, setStep] = useState<"edit" | "review">("edit");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [isTeam, setIsTeam] = useState(trip.isTeam);
+  const [coDriverId, setCoDriverId] = useState(trip.coDriverId ?? "");
+  const [teamPayMode, setTeamPayMode] = useState<"split" | "single">(trip.teamPayMode ?? "split");
+  const [recipientId, setRecipientId] = useState(trip.teamPayRecipientId ?? trip.driverId);
 
   async function readPhoto(file: File | undefined, target: "end" | "receipt") {
     if (!file) return;
@@ -90,6 +97,14 @@ export function CloseTrip({
       return;
     }
     const endingMiles = readOdometer(miles);
+    if (isTeam && !coDriverId) {
+      setError("Pick a co-driver.");
+      return;
+    }
+    if (isTeam && teamPayMode === "single" && recipientId !== trip.driverId && recipientId !== coDriverId) {
+      setError("Choose who receives the pay.");
+      return;
+    }
     if (endingMiles == null) {
       setError("Enter the ending miles.");
       return;
@@ -114,6 +129,10 @@ export function CloseTrip({
           endOdometer: readOdometer(miles),
           endPhoto: photo,
           notes,
+          isTeam,
+          coDriverId: isTeam ? coDriverId : null,
+          teamPayMode: isTeam ? teamPayMode : null,
+          teamPayRecipientId: isTeam && teamPayMode === "single" ? recipientId : null,
           receipts: receipts.map((receipt) => ({
             category: receipt.category,
             amount: receipt.amount === "" ? null : Number(receipt.amount),
@@ -174,6 +193,20 @@ export function CloseTrip({
           </section>
         ) : (
           <section className="stack">
+            <TeamFields
+              isTeam={isTeam}
+              onTeam={setIsTeam}
+              coDriverId={coDriverId}
+              onCoDriver={setCoDriverId}
+              teammates={teammates}
+              showPay
+              teamPayMode={teamPayMode}
+              onPayMode={setTeamPayMode}
+              recipientId={recipientId}
+              onRecipient={setRecipientId}
+              driverId={trip.driverId}
+              driverName={trip.driverName}
+            />
             <label className="field">
               <span className="label">End date</span>
               <input className="input" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} />

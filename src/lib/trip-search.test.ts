@@ -6,20 +6,20 @@ import type { TripView } from "./types";
 test("a name search matches any part of the driver name", () => {
   const search = tripSearchSql("  Ramirez ");
   assert.ok(search);
-  assert.equal(search.sql, "lower(d.name) like lower(?) escape '\\'");
-  assert.deepEqual(search.params, ["%Ramirez%"]);
+  assert.equal(search.sql, "(lower(d.name) like lower(?) escape '\\' or lower(coalesce(cd.name, '')) like lower(?) escape '\\')");
+  assert.deepEqual(search.params, ["%Ramirez%", "%Ramirez%"]);
   const both = tripSearchSql("juan ramirez");
-  assert.equal(both?.sql, "lower(d.name) like lower(?) escape '\\' and lower(d.name) like lower(?) escape '\\'");
-  assert.deepEqual(both?.params, ["%juan%", "%ramirez%"]);
+  assert.ok(both?.sql.includes(" and "));
+  assert.deepEqual(both?.params, ["%juan%", "%juan%", "%ramirez%", "%ramirez%"]);
 });
 
 test("digits search a truck number as well as a name", () => {
   const search = tripSearchSql("518");
   assert.equal(
     search?.sql,
-    "(tr.number like ? escape '\\' or lower(d.name) like lower(?) escape '\\')",
+    "(tr.number like ? escape '\\' or lower(d.name) like lower(?) escape '\\' or lower(coalesce(cd.name, '')) like lower(?) escape '\\')",
   );
-  assert.deepEqual(search?.params, ["%518%", "%518%"]);
+  assert.deepEqual(search?.params, ["%518%", "%518%", "%518%"]);
 });
 
 test("blank search does not filter", () => {
@@ -57,6 +57,12 @@ test("a one-driver list summarizes miles, pay, and paid trips", () => {
     paidOn: paid ? "2026-12-05" : null,
     paidVia: paid ? "Zelle" : null,
     closedAt: "2026-12-04T18:00:00Z",
+    isTeam: false,
+    coDriverId: null,
+    coDriverName: null,
+    teamPayMode: null,
+    teamPayRecipientId: null,
+    teamPayRecipientName: null,
     stops: [],
     receipts: [],
     adjustments: [],

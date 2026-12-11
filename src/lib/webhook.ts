@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { adjustmentDisplayDate, settleClosedTrip, stopPayText, stopTypeLabel } from "./pay";
+import { buildPayouts } from "./team";
 import type { TripView } from "./types";
 
 const OFFICE_ORIGIN = "https://drivers.rdrunnerusa.com";
@@ -23,6 +24,13 @@ export type TripClosedPayload = {
   stopCount: number;
   paidStopCount: number;
   officeUrl: string;
+  isTeam: boolean;
+  coDriverId: string | null;
+  coDriverName: string | null;
+  teamPayMode: "split" | "single" | null;
+  teamPayRecipientId: string | null;
+  teamPayRecipientName: string | null;
+  payouts: ReturnType<typeof buildPayouts>;
   stops: Array<{
     position: number;
     city: string;
@@ -64,6 +72,27 @@ export function tripClosedPayload(trip: TripView): TripClosedPayload | null {
     stopCount: trip.stops.length,
     paidStopCount: pay.paidStopsUsed,
     officeUrl: `${OFFICE_ORIGIN}/admin/trips/${trip.id}`,
+    isTeam: trip.isTeam,
+    coDriverId: trip.coDriverId,
+    coDriverName: trip.coDriverName,
+    teamPayMode: trip.teamPayMode,
+    teamPayRecipientId: trip.teamPayRecipientId,
+    teamPayRecipientName: trip.teamPayRecipientName,
+    payouts: buildPayouts({
+      driverId: trip.driverId,
+      driverName: trip.driverName,
+      coDriverId: trip.coDriverId,
+      coDriverName: trip.coDriverName,
+      isTeam: trip.isTeam,
+      teamPayMode: trip.teamPayMode,
+      teamPayRecipientId: trip.teamPayRecipientId,
+      miles: pay.totalMiles,
+      mileagePay: pay.perMile,
+      stopPay: pay.stopPay,
+      tips: pay.tips,
+      reimburse: pay.reimburse,
+      adjustments: trip.adjustments.map((item) => ({ amount: item.amount, driverId: item.driverId })),
+    }),
     stops: trip.stops.map((stop, index) => {
       const result = pay.stopResults[index];
       const nonPaying = result?.nonPaying === true;

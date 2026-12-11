@@ -32,6 +32,7 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
   const [adjustDescription, setAdjustDescription] = useState("");
   const [adjustAmount, setAdjustAmount] = useState("");
   const [adjustDate, setAdjustDate] = useState(todayInLosAngeles());
+  const [adjustDriverId, setAdjustDriverId] = useState("");
   const [adjustEditId, setAdjustEditId] = useState<string | null>(null);
   const [confirmAdjustId, setConfirmAdjustId] = useState<string | null>(null);
   const editing = trip.stops.find((stop) => stop.id === editingId) ?? null;
@@ -174,6 +175,16 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
           <span className="label">Description</span>
           <input className="input" value={adjustDescription} onChange={(event) => setAdjustDescription(event.target.value)} placeholder="Forgot stop, detention, advance" />
         </label>
+        {trip.isTeam && trip.teamPayMode === "split" ? (
+          <label className="field">
+            <span className="label">Applies to</span>
+            <select className="select" value={adjustDriverId} onChange={(event) => setAdjustDriverId(event.target.value)}>
+              <option value="">Split 50/50</option>
+              <option value={trip.driverId}>{trip.driverName}</option>
+              {trip.coDriverId ? <option value={trip.coDriverId}>{trip.coDriverName}</option> : null}
+            </select>
+          </label>
+        ) : null}
         <label className="field">
           <span className="label">Amount</span>
           <input className="input" inputMode="decimal" value={adjustAmount} onChange={(event) => setAdjustAmount(event.target.value)} placeholder="-$400 or -1,200" />
@@ -188,6 +199,7 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
             description: adjustDescription,
             amount: adjustAmount,
             adjustmentDate: adjustDate,
+            driverId: trip.isTeam && trip.teamPayMode === "split" ? adjustDriverId || null : null,
           }).then((saved) => {
             if (!saved) return;
             setAdjustEditId(null);
@@ -207,7 +219,11 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
           return (
             <div key={item.id} className="stack">
               <div className="split">
-                <span>{when ? `${when} ` : ""}{item.description} · {formatMoney(item.amount)}</span>
+                <span>
+                  {when ? `${when} ` : ""}{item.description}
+                  {item.driverId === trip.driverId ? ` · ${trip.driverName}` : item.driverId === trip.coDriverId ? ` · ${trip.coDriverName}` : ""}
+                  {" · "}{formatMoney(item.amount)}
+                </span>
                 <span className="row-actions">
                   <button
                     type="button"
@@ -218,6 +234,7 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
                       setAdjustDescription(item.description);
                       setAdjustAmount(String(item.amount));
                       setAdjustDate(item.adjustmentDate ?? item.createdOn ?? todayInLosAngeles());
+                      setAdjustDriverId(item.driverId ?? "");
                       setConfirmAdjustId(null);
                     }}
                   >

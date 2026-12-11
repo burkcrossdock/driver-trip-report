@@ -32,6 +32,15 @@ import {
 
 export const runtime = "nodejs";
 
+function adjustmentDriver(trip: { isTeam: boolean; teamPayMode: string | null; driverId: string; coDriverId: string | null }, value: unknown): string | null {
+  if (!(trip.isTeam && trip.teamPayMode === "split")) return null;
+  if (typeof value !== "string" || value === "") return null;
+  if (value !== trip.driverId && value !== trip.coDriverId) {
+    throw new HttpError(400, "Choose a driver on this trip.");
+  }
+  return value;
+}
+
 function descriptionOf(value: unknown): string {
   if (typeof value !== "string") throw new HttpError(400, "Enter a short description.");
   const text = value.trim().replace(/\s+/g, " ");
@@ -105,6 +114,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         description: descriptionOf(body.description),
         amount: parseAdjustmentAmount(body.amount),
         adjustmentDate: parseDate(body.adjustmentDate, "the adjustment date"),
+        driverId: adjustmentDriver(existing, body.driverId),
       });
     } else if (action === "update-adjustment") {
       const adjustmentId = typeof body.adjustmentId === "string" ? body.adjustmentId : "";
@@ -113,6 +123,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         description: descriptionOf(body.description),
         amount: parseAdjustmentAmount(body.amount),
         adjustmentDate: parseDate(body.adjustmentDate, "the adjustment date"),
+        driverId: adjustmentDriver(existing, body.driverId),
       });
     } else if (action === "delete-adjustment") {
       const adjustmentId = typeof body.adjustmentId === "string" ? body.adjustmentId : "";

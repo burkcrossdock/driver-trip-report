@@ -22,7 +22,11 @@ function paidBreakdown(trip: TripView): DriverPay | null {
     tips: pay.tips,
     taxableIncome: pay.taxableIncome,
     reimburse: pay.reimburse,
-    adjustments: trip.adjustments.map((item) => ({ description: item.description, amount: item.amount })),
+    adjustments: trip.adjustments.map((item) => ({
+      description: item.description,
+      amount: item.amount,
+      date: item.adjustmentDate ?? item.createdOn,
+    })),
     adjustmentTotal: pay.adjustmentTotal,
     totalPay: pay.totalPay,
     paidOn: trip.paidOn,

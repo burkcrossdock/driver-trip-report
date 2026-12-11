@@ -27,6 +27,7 @@ export async function exportClosedTrips(query: TripQuery): Promise<ExportedTrip[
           payRate: trip.payRate,
           paidOn: trip.paidOn,
           paidVia: trip.paidVia,
+          adjustments: trip.adjustments,
         },
         pay,
       ),
@@ -63,6 +64,7 @@ export function publicTrip(row: ExportedTrip) {
     adjustments: row.trip.adjustments.map((item) => ({
       description: item.description,
       amount: item.amount,
+      date: item.adjustmentDate ?? item.createdOn,
     })),
   };
 }

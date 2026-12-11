@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SHEET_COLUMNS } from "./constants";
-import { calculateStopPay, settlement, sheetRecord, toCsv } from "./pay";
+import { todayInLosAngeles } from "./dates";
+import { adjustmentNotes, calculateStopPay, settlement, sheetRecord, toCsv } from "./pay";
+import { parseAdjustmentAmount } from "./validate";
 
 const example = [
   { state: "CA", stopType: "pickup" as const, position: 1 },
@@ -146,7 +148,18 @@ test("Juan's 4,957 miles at $0.65 plus five paid stops is $3,347.05", () => {
     payRate: 0.65,
     paidOn: null,
     paidVia: null,
+    adjustments: [
+      { description: "advance", amount: -400, date: "2026-12-03" },
+      { description: "advance", amount: -500, date: "2026-12-07" },
+    ],
   }, withDeduction).ADJUSTMENTS, "-50.00");
+  assert.equal(
+    adjustmentNotes([
+      { description: "advance", amount: -400, date: "2026-12-03" },
+      { description: "advance", amount: -500, date: "2026-12-07" },
+    ]),
+    "12/3 advance -$400; 12/7 advance -$500",
+  );
 });
 
 test("full state names and lowercase codes count toward that side", () => {
@@ -234,6 +247,17 @@ test("ending miles below the start are rejected", () => {
       }),
     /Ending miles/,
   );
+});
+
+test("adjustment amounts accept a dollar sign and commas", () => {
+  assert.equal(parseAdjustmentAmount("-$400"), -400);
+  assert.equal(parseAdjustmentAmount("-1,200"), -1200);
+  assert.equal(parseAdjustmentAmount("-$1,200.50"), -1200.5);
+});
+
+test("the adjustment date defaults from Pacific time", () => {
+  assert.equal(todayInLosAngeles(new Date("2026-12-11T07:30:00Z")), "2026-12-10");
+  assert.equal(todayInLosAngeles(new Date("2026-12-11T08:30:00Z")), "2026-12-11");
 });
 
 test("csv columns match the office sheet and the example stop pay is 75.00", () => {

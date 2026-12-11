@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { settleClosedTrip, stopPayText, stopTypeLabel } from "./pay";
+import { adjustmentDisplayDate, settleClosedTrip, stopPayText, stopTypeLabel } from "./pay";
 import type { TripView } from "./types";
 
 const OFFICE_ORIGIN = "https://drivers.rdrunnerusa.com";
@@ -19,6 +19,7 @@ export type TripClosedPayload = {
   stopPay: number;
   adjustmentsTotal: number;
   total: number;
+  adjustments: Array<{ description: string; amount: number; date: string | null }>;
   stopCount: number;
   paidStopCount: number;
   officeUrl: string;
@@ -54,6 +55,11 @@ export function tripClosedPayload(trip: TripView): TripClosedPayload | null {
     mileagePay: cents(pay.perMile),
     stopPay: cents(pay.stopPay),
     adjustmentsTotal: cents(pay.adjustmentTotal),
+    adjustments: trip.adjustments.map((item) => ({
+      description: item.description,
+      amount: cents(item.amount),
+      date: adjustmentDisplayDate(item),
+    })),
     total: cents(pay.totalPay),
     stopCount: trip.stops.length,
     paidStopCount: pay.paidStopsUsed,

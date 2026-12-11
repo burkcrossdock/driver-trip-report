@@ -270,15 +270,36 @@ export async function officeAddAdjustment(
   tripId: string,
   actor: OfficeActor,
   confirmPaid: boolean,
-  item: { description: string; amount: number },
+  item: { description: string; amount: number; adjustmentDate: string },
 ) {
   await withTransaction(async (query) => {
     await lockTrip(query, tripId, confirmPaid);
     await query(
-      `insert into adjustments (id, trip_id, description, amount) values ($1, $2, $3, $4)`,
-      [crypto.randomUUID(), tripId, item.description, item.amount],
+      `insert into adjustments (id, trip_id, description, amount, adjustment_date) values ($1, $2, $3, $4, $5::date)`,
+      [crypto.randomUUID(), tripId, item.description, item.amount, item.adjustmentDate],
     );
-    await writeAudit(query, tripId, actor, `Added adjustment "${item.description}" (${item.amount}).`);
+    await writeAudit(query, tripId, actor, `Added adjustment "${item.description}" (${item.amount}) on ${item.adjustmentDate}.`);
+  });
+}
+
+export async function officeUpdateAdjustment(
+  tripId: string,
+  actor: OfficeActor,
+  confirmPaid: boolean,
+  adjustmentId: string,
+  item: { description: string; amount: number; adjustmentDate: string },
+) {
+  await withTransaction(async (query) => {
+    await lockTrip(query, tripId, confirmPaid);
+    const updated = await query(
+      `update adjustments
+       set description = $3, amount = $4, adjustment_date = $5::date
+       where id = $1 and trip_id = $2
+       returning id::text`,
+      [adjustmentId, tripId, item.description, item.amount, item.adjustmentDate],
+    );
+    if (updated.length === 0) throw new HttpError(404, "That adjustment is not on this trip.");
+    await writeAudit(query, tripId, actor, `Edited adjustment "${item.description}" (${item.amount}) on ${item.adjustmentDate}.`);
   });
 }
 

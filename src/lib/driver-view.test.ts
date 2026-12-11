@@ -31,7 +31,7 @@ function trip(overrides: Partial<TripView> = {}): TripView {
       { id: "a", position: 1, occurredLocal: "2026-11-28T08:00", city: "Arlington", state: "TX", stopType: "delivery" },
     ],
     receipts: [{ id: "r", category: "tolls", amount: 40.5, photoId: null }],
-    adjustments: [{ id: "j", description: "advance deduction", amount: -50 }],
+    adjustments: [{ id: "j", description: "advance deduction", amount: -50, adjustmentDate: "2026-12-03", createdOn: "2026-12-03" }],
     audit: [],
     ...overrides,
   };
@@ -58,6 +58,7 @@ test("a paid trip includes the full breakdown and hides again when the paid mark
   assert.equal(view.pay?.perMile, 3222.05);
   assert.equal(view.pay?.paidVia, "Zelle");
   assert.equal(view.pay?.adjustments[0]?.description, "advance deduction");
+  assert.equal(view.pay?.adjustments[0]?.date, "2026-12-03");
   assert.equal(view.pay?.totalPay, (view.pay?.taxableIncome ?? 0) + (view.pay?.reimburse ?? 0) + (view.pay?.adjustmentTotal ?? 0));
   assert.equal(view.receipts[0]?.amount, 40.5);
   assert.equal(driverTripSummary(paid).totalPay, view.pay?.totalPay);

@@ -6,6 +6,7 @@ import {
   officeAddStops,
   officeCloseTrip,
   officeDeleteAdjustment,
+  officeUpdateAdjustment,
   officeDeleteReceipt,
   officeDeleteStop,
   officeReorderStops,
@@ -25,18 +26,11 @@ import {
   parsePhoto,
   parseState,
   parseStopType,
+  parseAdjustmentAmount,
   parseDate,
 } from "@/lib/validate";
 
 export const runtime = "nodejs";
-
-function adjustmentAmount(value: unknown): number {
-  const parsed = typeof value === "string" ? Number(value) : value;
-  if (typeof parsed !== "number" || !Number.isFinite(parsed) || parsed === 0 || parsed < -100_000 || parsed > 100_000) {
-    throw new HttpError(400, "Enter an adjustment amount other than zero. Use a minus for a deduction.");
-  }
-  return Math.round(parsed * 100) / 100;
-}
 
 function descriptionOf(value: unknown): string {
   if (typeof value !== "string") throw new HttpError(400, "Enter a short description.");
@@ -109,7 +103,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     } else if (action === "add-adjustment") {
       await officeAddAdjustment(id, actor, confirmPaid, {
         description: descriptionOf(body.description),
-        amount: adjustmentAmount(body.amount),
+        amount: parseAdjustmentAmount(body.amount),
+        adjustmentDate: parseDate(body.adjustmentDate, "the adjustment date"),
+      });
+    } else if (action === "update-adjustment") {
+      const adjustmentId = typeof body.adjustmentId === "string" ? body.adjustmentId : "";
+      if (!isUuid(adjustmentId)) throw new HttpError(404, "That adjustment is not on this trip.");
+      await officeUpdateAdjustment(id, actor, confirmPaid, adjustmentId, {
+        description: descriptionOf(body.description),
+        amount: parseAdjustmentAmount(body.amount),
+        adjustmentDate: parseDate(body.adjustmentDate, "the adjustment date"),
       });
     } else if (action === "delete-adjustment") {
       const adjustmentId = typeof body.adjustmentId === "string" ? body.adjustmentId : "";

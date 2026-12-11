@@ -18,6 +18,10 @@ export type AdjustmentView = {
   id: string;
   description: string;
   amount: number;
+  /** Office date. Null on adjustments saved before dates existed. */
+  adjustmentDate: string | null;
+  /** Pacific calendar date from created_at, used when adjustmentDate is null. */
+  createdOn: string | null;
 };
 
 export type AuditView = {
@@ -70,7 +74,7 @@ export type DriverPay = {
   tips: number;
   taxableIncome: number;
   reimburse: number;
-  adjustments: { description: string; amount: number }[];
+  adjustments: { description: string; amount: number; date: string | null }[];
   adjustmentTotal: number;
   totalPay: number;
   paidOn: string;

@@ -40,7 +40,7 @@ test("a closed trip payload uses the settlement totals and the office url", () =
       { id: "2", position: 2, occurredLocal: "2026-11-28T10:00", city: "Arlington", state: "TX", stopType: "delivery" },
     ],
     receipts: [],
-    adjustments: [{ id: "a", description: "advance deduction", amount: -50 }],
+    adjustments: [{ id: "a", description: "advance deduction", amount: -50, adjustmentDate: null, createdOn: "2026-12-04" }],
     audit: [],
   };
   const payload = tripClosedPayload(trip);
@@ -50,6 +50,7 @@ test("a closed trip payload uses the settlement totals and the office url", () =
   assert.equal(payload.mileagePay, 3222.05);
   assert.equal(payload.stopPay, 25);
   assert.equal(payload.adjustmentsTotal, -50);
+  assert.equal(payload.adjustments[0]?.date, "2026-12-04");
   assert.equal(payload.total, 3197.05);
   assert.equal(payload.paidStopCount, 1);
   assert.equal(payload.stopCount, 2);

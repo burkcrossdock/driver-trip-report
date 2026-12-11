@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { compressImage } from "@/lib/compress";
-import { nowLocalInput, todayInput } from "@/lib/dates";
-import { stopTypeLabel } from "@/lib/pay";
+import { monthDayYear, nowLocalInput, todayInLosAngeles, todayInput } from "@/lib/dates";
+import { formatMoney, stopTypeLabel } from "@/lib/pay";
 import { odometerInput, readOdometer } from "@/lib/odometer";
 import type { TripView } from "@/lib/types";
 import { StopForm, type StopDraft } from "./StopForm";
@@ -31,6 +31,9 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
   const [endMiles, setEndMiles] = useState(trip.endOdometer == null ? "" : String(trip.endOdometer));
   const [adjustDescription, setAdjustDescription] = useState("");
   const [adjustAmount, setAdjustAmount] = useState("");
+  const [adjustDate, setAdjustDate] = useState(todayInLosAngeles());
+  const [adjustEditId, setAdjustEditId] = useState<string | null>(null);
+  const [confirmAdjustId, setConfirmAdjustId] = useState<string | null>(null);
   const editing = trip.stops.find((stop) => stop.id === editingId) ?? null;
 
   async function run(body: Record<string, unknown>) {
@@ -45,8 +48,10 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
       setAdding(false);
       setEditingId(null);
       router.refresh();
+      return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "That did not save.");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -161,31 +166,77 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
       <section className="card">
         <h2 className="card-title">Adjustments</h2>
         <p className="muted">Use a minus for a deduction, such as an advance. These change total pay.</p>
-        {trip.adjustments.map((item) => (
-          <div key={item.id} className="split">
-            <span>{item.description} · {item.amount < 0 ? `-$${Math.abs(item.amount).toFixed(2)}` : `$${item.amount.toFixed(2)}`}</span>
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void run({ action: "delete-adjustment", adjustmentId: item.id })}>Remove</button>
-          </div>
-        ))}
+        <label className="field">
+          <span className="label">Date</span>
+          <input className="input" type="date" value={adjustDate} onChange={(event) => setAdjustDate(event.target.value)} />
+        </label>
         <label className="field">
           <span className="label">Description</span>
           <input className="input" value={adjustDescription} onChange={(event) => setAdjustDescription(event.target.value)} placeholder="Forgot stop, detention, advance" />
         </label>
         <label className="field">
           <span className="label">Amount</span>
-          <input className="input" inputMode="decimal" value={adjustAmount} onChange={(event) => setAdjustAmount(event.target.value)} placeholder="-50 or 75" />
+          <input className="input" inputMode="decimal" value={adjustAmount} onChange={(event) => setAdjustAmount(event.target.value)} placeholder="-$400 or -1,200" />
         </label>
         <button
           type="button"
           className="btn btn-secondary btn-block"
           disabled={busy}
-          onClick={() => void run({ action: "add-adjustment", description: adjustDescription, amount: Number(adjustAmount) }).then(() => {
+          onClick={() => void run({
+            action: adjustEditId ? "update-adjustment" : "add-adjustment",
+            adjustmentId: adjustEditId ?? undefined,
+            description: adjustDescription,
+            amount: adjustAmount,
+            adjustmentDate: adjustDate,
+          }).then((saved) => {
+            if (!saved) return;
+            setAdjustEditId(null);
             setAdjustDescription("");
             setAdjustAmount("");
           })}
         >
-          Add adjustment
+          {adjustEditId ? "Save adjustment" : "Add adjustment"}
         </button>
+        {adjustEditId ? (
+          <button type="button" className="btn btn-ghost btn-block" onClick={() => { setAdjustEditId(null); setAdjustDescription(""); setAdjustAmount(""); }}>
+            Cancel edit
+          </button>
+        ) : null}
+        {trip.adjustments.map((item) => {
+          const when = monthDayYear(item.adjustmentDate ?? item.createdOn);
+          return (
+            <div key={item.id} className="stack">
+              <div className="split">
+                <span>{when ? `${when} ` : ""}{item.description} · {formatMoney(item.amount)}</span>
+                <span className="row-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      setAdjustEditId(item.id);
+                      setAdjustDescription(item.description);
+                      setAdjustAmount(String(item.amount));
+                      setAdjustDate(item.adjustmentDate ?? item.createdOn ?? todayInLosAngeles());
+                      setConfirmAdjustId(null);
+                    }}
+                  >
+                    Edit
+                  </button>
+                  {confirmAdjustId === item.id ? (
+                    <>
+                      <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void run({ action: "delete-adjustment", adjustmentId: item.id }).then(() => setConfirmAdjustId(null))}>Delete</button>
+                      <button type="button" className="btn btn-ghost" onClick={() => setConfirmAdjustId(null)}>Keep</button>
+                    </>
+                  ) : (
+                    <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setConfirmAdjustId(item.id)}>Delete</button>
+                  )}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+        {trip.adjustments.length > 0 ? <p><strong>Adjustments total {formatMoney(trip.adjustments.reduce((sum, item) => sum + item.amount, 0))}</strong></p> : null}
       </section>
 
       {trip.status === "open" ? (

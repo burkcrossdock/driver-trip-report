@@ -509,10 +509,12 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
     receiptsByTrip.set(tripId, list);
   }
   const adjustments = await sql<Row>(
-    `select a.trip_id::text as trip_id, a.id::text as id, a.description, a.amount::text as amount
+    `select a.trip_id::text as trip_id, a.id::text as id, a.description, a.amount::text as amount,
+            to_char(a.adjustment_date, 'YYYY-MM-DD') as adjustment_date,
+            to_char(a.created_at at time zone 'America/Los_Angeles', 'YYYY-MM-DD') as created_on
      from adjustments a
      where a.trip_id in (${idSql})
-     order by a.created_at`,
+     order by coalesce(a.adjustment_date, (a.created_at at time zone 'America/Los_Angeles')::date), a.created_at`,
     ids,
   );
   const auditRows = query.withAudit === false
@@ -529,7 +531,13 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
   for (const row of adjustments) {
     const tripId = text(row.trip_id);
     const list = adjustmentsByTrip.get(tripId) ?? [];
-    list.push({ id: text(row.id), description: text(row.description), amount: num(row.amount) });
+    list.push({
+      id: text(row.id),
+      description: text(row.description),
+      amount: num(row.amount),
+      adjustmentDate: dateText(row.adjustment_date),
+      createdOn: dateText(row.created_on),
+    });
     adjustmentsByTrip.set(tripId, list);
   }
   const auditByTrip = new Map<string, TripView["audit"]>();

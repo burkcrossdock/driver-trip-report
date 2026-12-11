@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
-import { formatMiles, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
+import { formatMiles, monthDayYear, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
 import { odometerInput, readOdometer } from "@/lib/odometer";
 import { calculateStopPay, formatMoney, settleClosedTrip, stopPayText, stopTypeLabel } from "@/lib/pay";
 import type { DriverRow, TripView, TruckRow } from "@/lib/types";
@@ -195,9 +195,12 @@ export function AdminTripEditor({
             <div><dt>Taxable income</dt><dd>{formatMoney(preview.taxableIncome)}</dd></div>
             <div><dt>Reimbursements</dt><dd>{formatMoney(preview.reimburse)}</dd></div>
             <div><dt>Adjustments</dt><dd>{formatMoney(preview.adjustmentTotal)}</dd></div>
-            {trip.adjustments.map((item) => (
-              <div key={item.id}><dt>{item.description}</dt><dd>{formatMoney(item.amount)}</dd></div>
-            ))}
+            {trip.adjustments.map((item) => {
+              const when = monthDayYear(item.adjustmentDate ?? item.createdOn);
+              return (
+                <div key={item.id}><dt>{when ? `${when} ${item.description}` : item.description}</dt><dd>{formatMoney(item.amount)}</dd></div>
+              );
+            })}
             <div className="total-line"><dt>Total pay</dt><dd>{formatMoney(preview.totalPay)}</dd></div>
           </dl> : <p className="muted">Miles and total pay show after an end date and ending miles are saved.</p>}
           {preview?.lines.filter((line) => line.startsWith("Office override") || line.startsWith("Adjustment:")).map((line) => <p key={line}>{line}</p>)}

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatMiles, prettyDate, prettyWhen } from "@/lib/dates";
+import { formatMiles, monthDayYear, prettyDate, prettyWhen } from "@/lib/dates";
 import { calculateStopPay, formatMoney, stopPayText, stopTypeLabel, type StopKind } from "@/lib/pay";
 import { nowLocalInput } from "@/lib/dates";
 import type { DriverTrip } from "@/lib/types";
@@ -111,7 +111,10 @@ export function TripScreen({ trip }: { trip: DriverTrip }) {
             <div><dt>Reimbursements</dt><dd>{formatMoney(trip.pay.reimburse)}</dd></div>
             <div><dt>Adjustments</dt><dd>{formatMoney(trip.pay.adjustmentTotal)}</dd></div>
             {trip.pay.adjustments.map((item) => (
-              <div key={item.description + String(item.amount)}><dt>{item.description}</dt><dd>{formatMoney(item.amount)}</dd></div>
+              <div key={`${item.date ?? ""}-${item.description}-${item.amount}`}>
+                <dt>{monthDayYear(item.date) ? `${monthDayYear(item.date)} ${item.description}` : item.description}</dt>
+                <dd>{formatMoney(item.amount)}</dd>
+              </div>
             ))}
             <div className="total-line"><dt>Total pay</dt><dd>{formatMoney(trip.pay.totalPay)}</dd></div>
           </dl>

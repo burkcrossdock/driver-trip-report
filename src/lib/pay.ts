@@ -1,4 +1,5 @@
 import { SHEET_COLUMNS, STOP_PAY_DOLLARS, type SheetColumn } from "./constants";
+import { monthDay } from "./dates";
 import { stateName, normalizeState } from "./states";
 
 /** Recorded on the trip, but ignored by free-stop and $25 logic. Add new kinds here. */
@@ -60,7 +61,7 @@ export type SettlementInput = {
   paidStopCountOverride: number | null;
   stopPayOverride: number | null;
   reimburseOverride: number | null;
-  adjustments?: Array<{ description: string; amount: number }>;
+  adjustments?: Array<{ description: string; amount: number; date?: string | null; adjustmentDate?: string | null; createdOn?: string | null }>;
 };
 
 export type Settlement = StopPayResult & {
@@ -87,7 +88,29 @@ export type SheetTrip = {
   payRate: number;
   paidOn: string | null;
   paidVia: string | null;
+  adjustments?: Array<{ description: string; amount: number; date?: string | null; adjustmentDate?: string | null; createdOn?: string | null }>;
 };
+
+export function adjustmentDisplayDate(item: {
+  date?: string | null;
+  adjustmentDate?: string | null;
+  createdOn?: string | null;
+}): string | null {
+  return item.date ?? item.adjustmentDate ?? item.createdOn ?? null;
+}
+
+export function adjustmentNotes(
+  items: Array<{ description: string; amount: number; date?: string | null; adjustmentDate?: string | null; createdOn?: string | null }> = [],
+): string {
+  return items
+    .map((item) => {
+      const abs = Math.abs(item.amount);
+      const digits = Number.isInteger(abs) ? String(abs) : abs.toFixed(2);
+      const money = `${item.amount < 0 ? "-" : ""}$${digits}`;
+      return [monthDay(adjustmentDisplayDate(item)), item.description, money].filter(Boolean).join(" ");
+    })
+    .join("; ");
+}
 
 function money(cents: number): number {
   return cents / 100;
@@ -255,7 +278,8 @@ export function settlement(input: SettlementInput): Settlement {
     lines.push(`Office override: reimbursements set to ${formatMoney(money(reimburseCents))}.`);
   }
   for (const item of adjustmentList) {
-    lines.push(`Adjustment: ${item.description} ${formatMoney(item.amount)}.`);
+    const when = monthDay(adjustmentDisplayDate(item));
+    lines.push(`Adjustment: ${when ? `${when} ` : ""}${item.description} ${formatMoney(item.amount)}.`);
   }
   return {
     ...base,
@@ -292,6 +316,7 @@ export function sheetRecord(trip: SheetTrip, pay: Settlement): Record<SheetColum
     TIPS: formatPlainMoney(pay.tips),
     "TAXABLE INCOME": formatPlainMoney(pay.taxableIncome),
     ADJUSTMENTS: formatPlainMoney(pay.adjustmentTotal),
+    "ADJUSTMENT NOTES": adjustmentNotes(trip.adjustments),
     "TOTAL PAY": formatPlainMoney(pay.totalPay),
     "PAID BY": trip.paidOn ?? "",
     "PAID VIA": trip.paidVia ?? "",
@@ -321,7 +346,7 @@ export function settleClosedTrip(trip: {
   paidStopCountOverride: number | null;
   stopPayOverride: number | null;
   reimburseOverride: number | null;
-  adjustments?: Array<{ description: string; amount: number }>;
+  adjustments?: Array<{ description: string; amount: number; date?: string | null }>;
 }): Settlement | null {
   if (!trip.endDate || trip.endOdometer == null) return null;
   return settlement({

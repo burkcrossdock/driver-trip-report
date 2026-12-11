@@ -38,6 +38,7 @@ export const SHEET_COLUMNS = [
   "TIPS",
   "TAXABLE INCOME",
   "ADJUSTMENTS",
+  "ADJUSTMENT NOTES",
   "TOTAL PAY",
   "PAID BY",
   "PAID VIA",

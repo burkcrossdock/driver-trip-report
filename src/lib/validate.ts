@@ -123,6 +123,16 @@ export function parseMoney(value: unknown, label: string): number {
   return Math.round(n * 100) / 100;
 }
 
+/** Signed adjustment amount. Strips $ and commas, so -$400 and -1,200 are accepted. */
+export function parseAdjustmentAmount(value: unknown): number {
+  const raw = typeof value === "number" ? String(value) : typeof value === "string" ? value : "";
+  const parsed = Number(raw.replace(/[$,\s]/g, ""));
+  if (!Number.isFinite(parsed) || parsed === 0 || parsed < -100_000 || parsed > 100_000) {
+    throw new HttpError(400, "Enter an adjustment amount other than zero. Use a minus for a deduction.");
+  }
+  return Math.round(parsed * 100) / 100;
+}
+
 export function parseOptionalMoney(value: unknown, label: string): number | null {
   if (value == null || value === "") return null;
   return parseMoney(value, label);

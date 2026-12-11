@@ -102,6 +102,22 @@ export function parseState(value: unknown): string {
   return state;
 }
 
+/** Blank clears a stop pay override. Otherwise a non-negative dollar amount. */
+export function parseStopPayOverride(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const raw = typeof value === "number" ? String(value) : typeof value === "string" ? value : "";
+  const parsed = Number(raw.replace(/[$,\s]/g, ""));
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100_000) {
+    throw new HttpError(400, "Enter a stop pay of $0 or more.");
+  }
+  return Math.round(parsed * 100) / 100;
+}
+
+export function driverStopFields<T extends { payOverride?: unknown }>(stop: T): Omit<T, "payOverride"> {
+  const { payOverride: _ignored, ...rest } = stop;
+  return rest;
+}
+
 export function parseStopType(value: unknown): "pickup" | "delivery" | "parking" | "repair_shop" {
   if (value === "pickup" || value === "delivery" || value === "parking" || value === "repair_shop") return value;
   throw new HttpError(400, "Choose Pickup, Delivery, Parking, or Repair Shop.");

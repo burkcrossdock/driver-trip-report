@@ -126,7 +126,8 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
         {editing ? (
           <StopForm
             key={editing.id}
-            initial={{ city: editing.city, state: editing.state, stopType: editing.stopType, occurredLocal: editing.occurredLocal }}
+            allowPayOverride
+            initial={{ city: editing.city, state: editing.state, stopType: editing.stopType, occurredLocal: editing.occurredLocal, payOverride: editing.payOverride }}
             submitLabel="Save stop"
             busy={busy}
             error=""

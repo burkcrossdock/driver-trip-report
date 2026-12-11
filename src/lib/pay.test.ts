@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SHEET_COLUMNS } from "./constants";
 import { todayInLosAngeles } from "./dates";
-import { adjustmentNotes, calculateStopPay, settlement, sheetRecord, toCsv } from "./pay";
-import { parseAdjustmentAmount } from "./validate";
+import { adjustmentNotes, calculateStopPay, settlement, sheetRecord, stopPayText, toCsv } from "./pay";
+import { buildPayouts } from "./team";
+import { driverStopFields, parseAdjustmentAmount, parseStopPayOverride } from "./validate";
 
 const example = [
   { state: "CA", stopType: "pickup" as const, position: 1 },
@@ -295,4 +296,122 @@ test("csv columns match the office sheet and the example stop pay is 75.00", () 
   const csv = toCsv([row]);
   assert.ok(csv.includes(SHEET_COLUMNS.join(",")));
   assert.ok(csv.includes("Sample Driver"));
+});
+
+test("a custom stop amount replaces that stop only and feeds trip pay, csv, and team payouts", () => {
+  const stops = [
+    { state: "CA", stopType: "pickup" as const, position: 1, payOverride: 100 },
+    { state: "TX", stopType: "delivery" as const, position: 2 },
+    { state: "TX", stopType: "delivery" as const, position: 3, payOverride: 0 },
+  ];
+  const result = calculateStopPay(stops);
+  assert.equal(result.stopResults[0]?.isPayOverride, true);
+  assert.equal(result.stopResults[0]?.pay, 100);
+  assert.equal(result.stopResults[0]?.paid, false);
+  assert.equal(result.stopResults[0]?.reason, "Custom stop pay");
+  assert.equal(stopPayText(result.stopResults[0]), "$100");
+  assert.equal(result.stopResults[1]?.isPayOverride, false);
+  assert.equal(result.stopResults[1]?.pay, 0);
+  assert.equal(result.stopResults[1]?.reason, "First Texas delivery is free");
+  assert.equal(result.stopResults[2]?.paid, true);
+  assert.equal(result.stopResults[2]?.pay, 0);
+  assert.equal(result.stopResults[2]?.reason, "Custom stop pay");
+  assert.equal(stopPayText(result.stopResults[2]), "Free");
+  assert.equal(result.stopPay, 100);
+
+  const seventyFive = calculateStopPay([
+    stops[0],
+    stops[1],
+    { ...stops[2], payOverride: 75 },
+  ]);
+  assert.equal(seventyFive.stopResults[0]?.pay, 100);
+  assert.equal(seventyFive.stopResults[1]?.reason, "First Texas delivery is free");
+  assert.equal(seventyFive.stopResults[2]?.pay, 75);
+  assert.equal(seventyFive.stopPay, 175);
+  const onlySeventyFive = calculateStopPay([
+    { state: "CA", stopType: "pickup", position: 1 },
+    { state: "TX", stopType: "delivery", position: 2 },
+    { state: "TX", stopType: "delivery", position: 3, payOverride: 75 },
+  ]);
+  assert.equal(onlySeventyFive.stopResults[0]?.reason, "First California pickup is free");
+  assert.equal(onlySeventyFive.stopResults[1]?.reason, "First Texas delivery is free");
+  assert.equal(onlySeventyFive.stopResults[2]?.pay, 75);
+  assert.equal(onlySeventyFive.stopResults[2]?.paid, true);
+  assert.equal(onlySeventyFive.stopPay, 75);
+  assert.equal(stopPayText({ ...seventyFive.stopResults[2], pay: 75.5, isPayOverride: true }), "$75.50");
+
+  const cleared = calculateStopPay(stops.map((stop) => ({ ...stop, payOverride: null })));
+  assert.equal(cleared.stopResults[0]?.reason, "First California pickup is free");
+  assert.equal(cleared.stopResults[2]?.reason, "Extra Texas delivery");
+  assert.equal(cleared.stopResults[2]?.isPayOverride, false);
+  assert.equal(cleared.stopPay, 25);
+
+  const pay = settlement({
+    startDate: "2026-03-02",
+    endDate: "2026-03-04",
+    startOdometer: 1000,
+    endOdometer: 1100,
+    payRate: 0.65,
+    stops,
+    receiptAmounts: [],
+    tips: 0,
+    paidStopCountOverride: null,
+    stopPayOverride: null,
+    reimburseOverride: null,
+  });
+  assert.equal(pay.stopPay, 100);
+  const row = sheetRecord(
+    {
+      startDate: "2026-03-02",
+      endDate: "2026-03-04",
+      driverName: "Sample Driver",
+      startOdometer: 1000,
+      endOdometer: 1100,
+      payRate: 0.65,
+      paidOn: null,
+      paidVia: null,
+    },
+    pay,
+  );
+  assert.equal(row["STOP PAY"], "100.00");
+
+  const shared = {
+    driverId: "d1",
+    driverName: "Dyan",
+    coDriverId: "d2",
+    coDriverName: "Rena",
+    isTeam: true,
+    miles: pay.totalMiles,
+    mileagePay: pay.perMile,
+    stopPay: pay.stopPay,
+    tips: 0,
+    reimburse: 0,
+    adjustments: [] as Array<{ amount: number; driverId: string | null }>,
+  };
+  const split = buildPayouts({ ...shared, teamPayMode: "split", teamPayRecipientId: null });
+  assert.equal(split[0]?.stopPay, 50);
+  assert.equal(split[1]?.stopPay, 50);
+  const single = buildPayouts({ ...shared, teamPayMode: "single", teamPayRecipientId: "d2" });
+  assert.equal(single[0]?.stopPay, 100);
+  assert.equal(single[0]?.driverId, "d2");
+});
+
+test("drivers cannot set a stop pay override, and the office parser accepts dollars or a blank clear", () => {
+  const fields = driverStopFields({
+    city: "Dallas",
+    state: "TX",
+    stopType: "delivery" as const,
+    occurredLocal: "2026-03-02T08:00",
+    payOverride: 100,
+  });
+  assert.equal("payOverride" in fields, false);
+  assert.equal(fields.city, "Dallas");
+  assert.equal(parseStopPayOverride("100"), 100);
+  assert.equal(parseStopPayOverride("$100"), 100);
+  assert.equal(parseStopPayOverride("75.50"), 75.5);
+  assert.equal(parseStopPayOverride("0"), 0);
+  assert.equal(parseStopPayOverride("$0"), 0);
+  assert.equal(parseStopPayOverride(null), null);
+  assert.equal(parseStopPayOverride(""), null);
+  assert.throws(() => parseStopPayOverride("-25"));
 });

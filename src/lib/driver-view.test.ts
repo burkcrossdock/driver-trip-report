@@ -34,7 +34,7 @@ function trip(overrides: Partial<TripView> = {}): TripView {
     teamPayRecipientId: null,
     teamPayRecipientName: null,
     stops: [
-      { id: "a", position: 1, occurredLocal: "2026-11-28T08:00", city: "Arlington", state: "TX", stopType: "delivery" },
+      { id: "a", position: 1, occurredLocal: "2026-11-28T08:00", city: "Arlington", state: "TX", stopType: "delivery", payOverride: null },
     ],
     receipts: [{ id: "r", category: "tolls", amount: 40.5, photoId: null }],
     adjustments: [{ id: "j", description: "advance deduction", amount: -50, adjustmentDate: "2026-12-03", createdOn: "2026-12-03", driverId: null }],

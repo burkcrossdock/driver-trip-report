@@ -481,7 +481,7 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
   const stops = await sql<Row>(
     `select s.trip_id::text as trip_id, s.id::text as id, s.position,
             to_char(s.occurred_at, 'YYYY-MM-DD"T"HH24:MI') as occurred_local,
-            s.city, s.state, s.stop_type
+            s.city, s.state, s.stop_type, s.pay_override::text as pay_override
      from stops s
      where s.trip_id in (${idSql})
      order by s.position, s.created_at`,
@@ -511,6 +511,7 @@ export async function queryTrips(query: TripQuery): Promise<TripView[]> {
       city: text(row.city),
       state: text(row.state),
       stopType,
+      payOverride: numOrNull(row.pay_override),
     });
     stopsByTrip.set(tripId, list);
   }

@@ -164,17 +164,40 @@ export async function officeUpdateStop(
   actor: OfficeActor,
   confirmPaid: boolean,
   stopId: string,
-  stop: { occurredLocal: string; city: string; state: string; stopType: StopKind },
+  stop: { occurredLocal: string; city: string; state: string; stopType: StopKind; payOverride: number | null },
 ) {
   await withTransaction(async (query) => {
     await lockTrip(query, tripId, confirmPaid);
     const rows = await query(
-      `update stops set occurred_at = $3::timestamp, city = $4, state = $5, stop_type = $6
+      `update stops set occurred_at = $3::timestamp, city = $4, state = $5, stop_type = $6, pay_override = $7
        where id = $1 and trip_id = $2 returning id::text`,
-      [stopId, tripId, stop.occurredLocal.replace("T", " "), stop.city, stop.state, stop.stopType],
+      [stopId, tripId, stop.occurredLocal.replace("T", " "), stop.city, stop.state, stop.stopType, stop.payOverride ?? null],
     );
     if (rows.length === 0) throw new HttpError(404, "That stop is not on this trip.");
     await writeAudit(query, tripId, actor, `Edited stop: ${stop.city}, ${stop.state} ${stop.stopType}.`);
+  });
+}
+
+export async function officeSetStopPay(
+  tripId: string,
+  actor: OfficeActor,
+  confirmPaid: boolean,
+  stopId: string,
+  payOverride: number | null,
+) {
+  await withTransaction(async (query) => {
+    await lockTrip(query, tripId, confirmPaid);
+    const rows = await query(
+      `update stops set pay_override = $3 where id = $1 and trip_id = $2 returning id::text`,
+      [stopId, tripId, payOverride],
+    );
+    if (rows.length === 0) throw new HttpError(404, "That stop is not on this trip.");
+    await writeAudit(
+      query,
+      tripId,
+      actor,
+      payOverride == null ? "Cleared custom stop pay." : `Set custom stop pay to ${payOverride}.`,
+    );
   });
 }
 

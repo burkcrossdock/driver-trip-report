@@ -23,21 +23,36 @@ export function stopTypeLabel(stopType: string): string {
   return stopType;
 }
 
-export function stopPayText(result: { paid: boolean; nonPaying?: boolean } | undefined): string {
+export function formatStopDollars(amount: number): string {
+  const rounded = Math.round(amount * 100) / 100;
+  return Number.isInteger(rounded) ? `$${rounded}` : `$${rounded.toFixed(2)}`;
+}
+
+export function stopPayText(result: { paid: boolean; nonPaying?: boolean; isPayOverride?: boolean; pay?: number } | undefined): string {
+  if (result?.isPayOverride) return (result.pay ?? 0) === 0 ? "Free" : formatStopDollars(result.pay ?? 0);
   if (result?.nonPaying) return "no pay";
   return result?.paid ? "$25" : "Free";
+}
+
+export function stopPayClass(result: { paid: boolean; nonPaying?: boolean; isPayOverride?: boolean; pay?: number } | undefined): string {
+  if (result?.isPayOverride) return (result.pay ?? 0) > 0 ? "badge badge-paid" : "badge badge-free";
+  if (result?.nonPaying) return "badge badge-park";
+  return result?.paid ? "badge badge-paid" : "badge badge-free";
 }
 
 export type PayStop = {
   state: string;
   stopType: StopKind;
   position?: number;
+  payOverride?: number | null;
 };
 
 export type StopResult = {
   index: number;
   paid: boolean;
   nonPaying: boolean;
+  isPayOverride: boolean;
+  pay: number;
   reason: string;
 };
 
@@ -166,12 +181,14 @@ export function calculateStopPay(stops: PayStop[]): StopPayResult {
 
   for (const item of ordered) {
     if (isNonPayingStop(item.stop.stopType)) {
-      stopResults[item.index] = {
+      stopResults[item.index] = applyPayOverride({
         index: item.index,
         paid: false,
         nonPaying: true,
+        isPayOverride: false,
+        pay: 0,
         reason: `${stopTypeLabel(item.stop.stopType)} — no pay`,
-      };
+      }, item.stop.payOverride);
       continue;
     }
     const code = normalizeState(item.stop.state) || item.stop.state.trim().toUpperCase() || "??";
@@ -185,21 +202,28 @@ export function calculateStopPay(stops: PayStop[]): StopPayResult {
     const paid = seen[kind] > 1;
     const which = kind === "pickup" ? "pickup" : "delivery";
     const name = stateName(code) || code;
-    stopResults[item.index] = {
+    stopResults[item.index] = applyPayOverride({
       index: item.index,
       paid,
       nonPaying: false,
+      isPayOverride: false,
+      pay: paid ? STOP_PAY_DOLLARS : 0,
       reason: paid ? `Extra ${name} ${which}` : `First ${name} ${which} is free`,
-    };
+    }, item.stop.payOverride);
   }
   if (runCode) runs.push({ code: runCode, pickup: seen.pickup, delivery: seen.delivery });
 
   let paidStops = 0;
   let freeStops = 0;
   let nonPayingStops = 0;
+  let stopPay = 0;
+  let customStops = 0;
   for (const result of stopResults) {
-    if (!result || result.nonPaying) {
-      if (result?.nonPaying) nonPayingStops += 1;
+    if (!result) continue;
+    stopPay += result.pay;
+    if (result.isPayOverride) customStops += 1;
+    if (result.nonPaying) {
+      nonPayingStops += 1;
       continue;
     }
     if (result.paid) paidStops += 1;
@@ -223,15 +247,24 @@ export function calculateStopPay(stops: PayStop[]): StopPayResult {
   if (nonPayingStops > 0) {
     lines.push(`${nonPayingStops} parking or repair shop stop${nonPayingStops === 1 ? "" : "s"} — no pay. They do not change free pickups or deliveries.`);
   }
-  lines.push(`Paid stops: ${paidStops} × ${formatMoney(STOP_PAY_DOLLARS)} = ${formatMoney(paidStops * STOP_PAY_DOLLARS)}.`);
+  if (customStops > 0) {
+    lines.push(`Custom stop pay replaces the default on ${customStops} stop${customStops === 1 ? "" : "s"}. Stop pay is ${formatMoney(stopPay)}.`);
+  } else {
+    lines.push(`Paid stops: ${paidStops} × ${formatMoney(STOP_PAY_DOLLARS)} = ${formatMoney(paidStops * STOP_PAY_DOLLARS)}.`);
+  }
 
   return {
     paidStops,
     freeStops,
-    stopPay: paidStops * STOP_PAY_DOLLARS,
+    stopPay,
     stopResults,
     lines,
   };
+}
+
+function applyPayOverride(result: StopResult, override: number | null | undefined): StopResult {
+  if (override == null) return result;
+  return { ...result, pay: override, isPayOverride: true, reason: "Custom stop pay" };
 }
 
 function sideLine(name: string, pickup: number, delivery: number): string {
@@ -255,13 +288,16 @@ export function settlement(input: SettlementInput): Settlement {
   const totalMiles = input.endOdometer - input.startOdometer;
   const perMile = mileagePay(totalMiles, input.payRate);
   const usingStopPayOverride = input.stopPayOverride != null;
-  const usingStopCountOverride = !usingStopPayOverride && input.paidStopCountOverride != null;
-  const paidStopsUsed = usingStopPayOverride
+  const usingPerStopPay = input.stops.some((stop) => stop.payOverride != null);
+  const usingStopCountOverride = !usingStopPayOverride && !usingPerStopPay && input.paidStopCountOverride != null;
+  const paidStopsUsed = usingStopPayOverride || usingPerStopPay
     ? base.paidStops
     : input.paidStopCountOverride ?? base.paidStops;
   const stopPayCents = usingStopPayOverride
     ? Math.round(input.stopPayOverride! * 100)
-    : paidStopsUsed * STOP_PAY_DOLLARS * 100;
+    : usingStopCountOverride
+      ? paidStopsUsed * STOP_PAY_DOLLARS * 100
+      : Math.round(base.stopPay * 100);
   const usingReimburseOverride = input.reimburseOverride != null;
   const reimburseCents = usingReimburseOverride
     ? Math.round(input.reimburseOverride! * 100)

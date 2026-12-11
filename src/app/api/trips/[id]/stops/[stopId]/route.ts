@@ -4,7 +4,7 @@ import { recordAudit } from "@/lib/office";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { driverView } from "@/lib/driver-view";
 import { driverCanAccess } from "@/lib/team";
-import { asRecord, parseCity, parseLocalDateTime, parseState, parseStopType } from "@/lib/validate";
+import { asRecord, driverStopFields, parseCity, parseLocalDateTime, parseState, parseStopType } from "@/lib/validate";
 
 export const runtime = "nodejs";
 
@@ -24,12 +24,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const owned = await ids(request, context);
     if (owned instanceof Response) return owned;
     const body = asRecord(await readBody(request));
-    const stop = {
+    const stop = driverStopFields({
       city: parseCity(body.city),
       state: parseState(body.state),
       stopType: parseStopType(body.stopType),
       occurredLocal: parseLocalDateTime(body.occurredLocal),
-    };
+      payOverride: body.payOverride,
+    });
     await updateStop(owned.trip.id, owned.session.driverId, owned.stopId, stop);
     await recordAudit(owned.trip.id, { role: "driver", label: owned.session.driverName }, `Edited stop: ${stop.city}, ${stop.state} ${stop.stopType}.`);
     const trip = await getTrip(owned.trip.id);

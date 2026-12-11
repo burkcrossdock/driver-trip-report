@@ -42,8 +42,8 @@ test("a closed trip payload uses the settlement totals and the office url", () =
     teamPayRecipientId: null,
     teamPayRecipientName: null,
     stops: [
-      { id: "1", position: 1, occurredLocal: "2026-11-28T08:00", city: "Farmers Branch", state: "TX", stopType: "delivery" },
-      { id: "2", position: 2, occurredLocal: "2026-11-28T10:00", city: "Arlington", state: "TX", stopType: "delivery" },
+      { id: "1", position: 1, occurredLocal: "2026-11-28T08:00", city: "Farmers Branch", state: "TX", stopType: "delivery", payOverride: null },
+      { id: "2", position: 2, occurredLocal: "2026-11-28T10:00", city: "Arlington", state: "TX", stopType: "delivery", payOverride: null },
     ],
     receipts: [],
     adjustments: [{ id: "a", description: "advance deduction", amount: -50, adjustmentDate: null, createdOn: "2026-12-04", driverId: null }],
@@ -64,6 +64,7 @@ test("a closed trip payload uses the settlement totals and the office url", () =
     payload.stops.map((stop) => stop.payLabel),
     ["Free", "$25"],
   );
+  assert.deepEqual(payload.stops.map((stop) => stop.isPayOverride), [false, false]);
   assert.equal(payload.officeUrl, "https://drivers.rdrunnerusa.com/admin/trips/11111111-1111-4111-8111-111111111111");
   const raw = JSON.stringify(payload);
   assert.equal(raw, JSON.stringify(JSON.parse(raw)));

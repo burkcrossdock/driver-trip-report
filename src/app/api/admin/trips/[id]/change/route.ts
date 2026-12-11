@@ -11,6 +11,7 @@ import {
   officeDeleteStop,
   officeReorderStops,
   officeSetPhoto,
+  officeSetStopPay,
   officeUpdateStop,
 } from "@/lib/office";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
@@ -25,6 +26,7 @@ import {
   parseOptionalMoney,
   parsePhoto,
   parseState,
+  parseStopPayOverride,
   parseStopType,
   parseAdjustmentAmount,
   parseDate,
@@ -81,7 +83,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         state: parseState(body.state),
         stopType: parseStopType(body.stopType),
         occurredLocal: parseLocalDateTime(body.occurredLocal),
+        payOverride: parseStopPayOverride(body.payOverride),
       });
+    } else if (action === "set-stop-pay") {
+      const stopId = typeof body.stopId === "string" ? body.stopId : "";
+      if (!isUuid(stopId)) throw new HttpError(404, "That stop is not on this trip.");
+      await officeSetStopPay(id, actor, confirmPaid, stopId, parseStopPayOverride(body.payOverride));
     } else if (action === "delete-stop") {
       const stopId = typeof body.stopId === "string" ? body.stopId : "";
       if (!isUuid(stopId)) throw new HttpError(404, "That stop is not on this trip.");

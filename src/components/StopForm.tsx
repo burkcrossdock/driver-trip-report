@@ -19,6 +19,7 @@ export type StopDraft = {
   state: string;
   stopType: StopKind;
   occurredLocal: string;
+  payOverride?: number | null;
 };
 
 export function StopForm({
@@ -28,13 +29,15 @@ export function StopForm({
   error,
   onSubmit,
   showLocation = false,
+  allowPayOverride = false,
 }: {
-  initial: { city: string; state: string; stopType: "" | StopKind; occurredLocal: string };
+  initial: { city: string; state: string; stopType: "" | StopKind; occurredLocal: string; payOverride?: number | null };
   submitLabel: string;
   busy: boolean;
   error: string;
   onSubmit: (value: StopDraft) => Promise<void>;
   showLocation?: boolean;
+  allowPayOverride?: boolean;
 }) {
   const [when, setWhen] = useState(initial.occurredLocal || nowLocalInput());
   const [stopType, setStopType] = useState(initial.stopType);
@@ -44,6 +47,8 @@ export function StopForm({
   const [customState, setCustomState] = useState("CA");
   const [cities, setCities] = useState<string[]>([]);
   const [cityNote, setCityNote] = useState("");
+  const [customPay, setCustomPay] = useState(initial.payOverride == null ? "" : String(initial.payOverride));
+  const [formError, setFormError] = useState("");
 
   useEffect(() => {
     let cancel = false;
@@ -69,7 +74,22 @@ export function StopForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (!city || !state || !isListedStop(stopType)) return;
-        void onSubmit({ city, state, stopType, occurredLocal: when });
+        const draft: StopDraft = { city, state, stopType, occurredLocal: when };
+        if (allowPayOverride) {
+          const trimmed = customPay.trim();
+          if (trimmed) {
+            const parsed = Number(trimmed.replace(/[$,\s]/g, ""));
+            if (!Number.isFinite(parsed) || parsed < 0) {
+              setFormError("Enter a stop pay of $0 or more, or leave it blank.");
+              return;
+            }
+            draft.payOverride = Math.round(parsed * 100) / 100;
+          } else {
+            draft.payOverride = null;
+          }
+        }
+        setFormError("");
+        void onSubmit(draft);
       }}
     >
       <label className="field">
@@ -171,7 +191,14 @@ export function StopForm({
         </button>
       </div>
       <p className={picked ? "banner banner-ok" : "muted"}>{picked ? `Stop: ${picked}` : "Pick a city."}</p>
-      {error ? <p className="banner banner-error" role="alert">{error}</p> : null}
+      {allowPayOverride ? (
+        <label className="field">
+          <span className="label">Custom pay ($)</span>
+          <input className="input" inputMode="decimal" value={customPay} placeholder="Leave blank for default" onChange={(event) => setCustomPay(event.target.value)} />
+          <span className="muted">Leave blank for default</span>
+        </label>
+      ) : null}
+      {formError || error ? <p className="banner banner-error" role="alert">{formError || error}</p> : null}
       <button className="btn btn-primary btn-block" type="submit" disabled={busy || !picked || !stopType}>
         {busy ? "Saving…" : submitLabel}
       </button>

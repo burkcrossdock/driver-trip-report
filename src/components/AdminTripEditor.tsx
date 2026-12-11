@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { formatMiles, monthDayYear, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
 import { odometerInput, readOdometer } from "@/lib/odometer";
-import { calculateStopPay, formatMoney, settleClosedTrip, stopPayText, stopTypeLabel } from "@/lib/pay";
+import { calculateStopPay, formatMoney, settleClosedTrip, stopPayClass, stopPayText, stopTypeLabel, type StopResult } from "@/lib/pay";
 import type { DriverRow, TripView, TruckRow } from "@/lib/types";
 import { buildPayouts } from "@/lib/team";
 import { OfficeTripTools } from "./OfficeTripTools";
@@ -13,6 +13,69 @@ import { TeamFields } from "./TeamFields";
 import { PhotoView } from "./PhotoView";
 
 const labels = Object.fromEntries(RECEIPT_CATEGORIES.map((item) => [item.id, item.label]));
+
+function StopPayEditor({ tripId, stopId, result }: { tripId: string; stopId: string; result: StopResult | undefined }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function save(payOverride: string | null) {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/admin/trips/${tripId}/change`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "set-stop-pay", stopId, payOverride }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setError(data.error || "That did not save.");
+        return;
+      }
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setError("Couldn't save. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className={`pay-pill ${stopPayClass(result)}`}
+        title="Change stop pay"
+        onClick={() => {
+          setDraft(String(result?.pay ?? 0));
+          setError("");
+          setOpen(true);
+        }}
+      >
+        {stopPayText(result)}
+      </button>
+    );
+  }
+
+  return (
+    <div className="pay-edit">
+      <label className="field">
+        <span className="label">Custom pay ($)</span>
+        <input className="input" inputMode="decimal" value={draft} aria-label="Custom stop pay" onChange={(event) => setDraft(event.target.value)} />
+      </label>
+      <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save(draft)}>Save</button>
+      {result?.isPayOverride ? (
+        <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void save(null)}>Reset</button>
+      ) : null}
+      <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => { setOpen(false); setError(""); }}>Cancel</button>
+      {error ? <p className="banner banner-error" role="alert">{error}</p> : null}
+    </div>
+  );
+}
 
 function blankNumber(value: string): number | null | "bad" {
   if (value.trim() === "") return null;
@@ -173,7 +236,7 @@ export function AdminTripEditor({
             <article key={stop.id} className="stack">
               <div className="split">
                 <strong>{stop.position}. {stop.city}, {stop.state}</strong>
-                <span className={result?.nonPaying ? "badge badge-park" : result?.paid ? "badge badge-paid" : "badge badge-free"}>{stopPayText(result)}</span>
+                <StopPayEditor tripId={trip.id} stopId={stop.id} result={result} />
               </div>
               <p className="muted">{stopTypeLabel(stop.stopType)} · {prettyWhen(stop.occurredLocal)}</p>
               <p className="muted">{result?.reason}</p>
@@ -284,7 +347,7 @@ export function AdminTripEditor({
           </label>
           <label className="field">
             <span className="label">Override stop pay</span>
-            <input className="input" inputMode="decimal" value={stopPay} onChange={(event) => setStopPay(event.target.value)} placeholder="Blank uses count × $25" />
+            <input className="input" inputMode="decimal" value={stopPay} onChange={(event) => setStopPay(event.target.value)} placeholder="Blank uses calculated stop pay" />
           </label>
           <label className="field">
             <span className="label">Override reimbursements</span>

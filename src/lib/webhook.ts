@@ -39,6 +39,8 @@ export type TripClosedPayload = {
     label: string;
     pay: number;
     payLabel: string;
+    payOverride: number | null;
+    isPayOverride: boolean;
   }>;
 };
 
@@ -95,15 +97,16 @@ export function tripClosedPayload(trip: TripView): TripClosedPayload | null {
     }),
     stops: trip.stops.map((stop, index) => {
       const result = pay.stopResults[index];
-      const nonPaying = result?.nonPaying === true;
       return {
         position: stop.position,
         city: stop.city,
         state: stop.state,
         type: stop.stopType,
         label: stopTypeLabel(stop.stopType),
-        pay: nonPaying || !result?.paid ? 0 : 25,
+        pay: result?.pay ?? 0,
         payLabel: stopPayText(result),
+        payOverride: result?.isPayOverride ? result.pay : null,
+        isPayOverride: result?.isPayOverride === true,
       };
     }),
   };

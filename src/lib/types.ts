@@ -5,6 +5,7 @@ export type StopView = {
   city: string;
   state: string;
   stopType: "pickup" | "delivery" | "parking" | "repair_shop";
+  payOverride: number | null;
 };
 
 export type ReceiptView = {

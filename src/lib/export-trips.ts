@@ -59,8 +59,10 @@ export function publicTrip(row: ExportedTrip) {
       state: stop.state,
       type: stop.stopType,
       paid: row.pay.stopResults[index]?.paid ?? false,
-      pay: row.pay.stopResults[index]?.nonPaying || !row.pay.stopResults[index]?.paid ? 0 : 25,
+      pay: row.pay.stopResults[index]?.pay ?? 0,
       payLabel: stopPayText(row.pay.stopResults[index]),
+      payOverride: row.pay.stopResults[index]?.isPayOverride ? row.pay.stopResults[index]?.pay ?? null : null,
+      isPayOverride: row.pay.stopResults[index]?.isPayOverride === true,
     })),
     receipts: row.trip.receipts.map((receipt) => ({
       category: receipt.category,

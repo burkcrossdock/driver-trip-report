@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatMiles, monthDayYear, prettyDate, prettyWhen } from "@/lib/dates";
-import { calculateStopPay, formatMoney, stopPayText, stopTypeLabel, type StopKind } from "@/lib/pay";
+import { calculateStopPay, formatMoney, stopPayClass, stopPayText, stopTypeLabel, type StopKind } from "@/lib/pay";
 import { nowLocalInput } from "@/lib/dates";
 import type { DriverTrip } from "@/lib/types";
 import { PhotoView } from "./PhotoView";
@@ -22,6 +22,7 @@ export function TripScreen({ trip, teammates, viewerId }: { trip: DriverTrip; te
           state: stop.state,
           stopType: stop.stopType,
           position: stop.position,
+          payOverride: stop.payOverride,
         })),
       ),
     [trip.stops],
@@ -149,7 +150,7 @@ export function TripScreen({ trip, teammates, viewerId }: { trip: DriverTrip; te
                 <span className={stop.stopType === "pickup" ? "badge badge-pu" : stop.stopType === "delivery" ? "badge badge-del" : "badge badge-park"}>
                   {stopTypeLabel(stop.stopType)}
                 </span>
-                <span className={stopPay.stopResults[index]?.nonPaying ? "badge badge-park" : stopPay.stopResults[index]?.paid ? "badge badge-paid" : "badge badge-free"}>
+                <span className={stopPayClass(stopPay.stopResults[index])}>
                   {stopPayText(stopPay.stopResults[index])}
                 </span>
                 <span className="muted">{stopPay.stopResults[index]?.reason}</span>

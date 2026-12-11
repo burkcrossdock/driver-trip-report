@@ -201,6 +201,19 @@ a.card { color: inherit; text-decoration: none; }
 .badge-park { background: #eceff4; color: #44566e; }
 .badge-free { background: #e8eef8; color: var(--navy); }
 .badge-paid { background: var(--amber-bg); color: var(--orange); }
+button.pay-pill {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+button.pay-pill:hover,
+button.pay-pill:focus-visible {
+  outline: 2px solid var(--navy);
+  outline-offset: 2px;
+}
+.pay-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.pay-edit .input { width: 7rem; min-height: 44px; }
+.pay-edit .btn { min-height: 44px; padding: 8px 12px; }
 .badge-open { background: #e8eef8; color: var(--navy); }
 .badge-closed { background: #eceff4; color: var(--ink); }
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }

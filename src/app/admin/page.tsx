@@ -92,6 +92,7 @@ export default async function AdminPage({
   return (
     <Shell wide title="Trips" subtitle="Office" action={<SignOutButton to="/admin" />}>
       <OfficeNav current="trips" exportHref={exportHref} />
+      {get("deleted") === "1" ? <p className="banner banner-ok" role="status">Trip deleted</p> : null}
       <TripSearch query={get("q")} />
       <form className="card filters" method="get">
         {get("q") ? <input type="hidden" name="q" value={get("q")} /> : null}

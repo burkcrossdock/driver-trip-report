@@ -168,12 +168,18 @@ export async function requireDriver(request: Request): Promise<Extract<Session, 
   return session;
 }
 
+/** Missing sign-in and a driver session are both refused on office routes. */
+export function officeOnlyStatus(session: { role: string } | null): 401 | null {
+  if (!session || session.role !== "admin") return 401;
+  return null;
+}
+
 export async function requireAdmin(request: Request): Promise<Extract<Session, { role: "admin" }> | Response> {
   const blocked = csrfBlocked(request);
   if (blocked) return blocked;
   const session = await sessionFromRequest(request);
-  if (!session || session.role !== "admin") return json({ error: "Office sign-in required." }, 401);
-  return session;
+  if (officeOnlyStatus(session)) return json({ error: "Office sign-in required." }, 401);
+  return session as Extract<Session, { role: "admin" }>;
 }
 
 export function presentedApiKey(request: Request): string {

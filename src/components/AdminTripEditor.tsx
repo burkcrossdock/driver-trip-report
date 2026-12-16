@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { formatMiles, monthDayYear, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
@@ -116,6 +116,18 @@ export function AdminTripEditor({
   const [paidVia, setPaidVia] = useState<"" | "ACH" | "Zelle">(trip.paidVia ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const savedPay = useMemo(() => settleClosedTrip(trip), [trip]);
+  const who = trip.isTeam && trip.coDriverName ? `${trip.driverName} + ${trip.coDriverName}` : trip.driverName;
+
+  useEffect(() => {
+    const dialog = deleteDialog.current;
+    if (!dialog) return;
+    if (confirmDelete && !dialog.open) dialog.showModal();
+    if (!confirmDelete && dialog.open) dialog.close();
+  }, [confirmDelete]);
 
   const preview = useMemo(() => {
     const rate = Number(payRate);
@@ -201,6 +213,25 @@ export function AdminTripEditor({
       router.refresh();
     } catch {
       setError("Couldn't save. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteTrip() {
+    setBusy(true);
+    setDeleteError("");
+    try {
+      const response = await fetch(`/api/admin/trips/${trip.id}`, { method: "DELETE" });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) {
+        setDeleteError(data.error || "That trip was not deleted.");
+        return;
+      }
+      router.push("/admin?deleted=1");
+      router.refresh();
+    } catch {
+      setDeleteError("Couldn't delete. Try again.");
     } finally {
       setBusy(false);
     }
@@ -395,6 +426,41 @@ export function AdminTripEditor({
           </button>
         </section>
       <OfficeTripTools trip={trip} />
+      <section className="card">
+        <button type="button" className="btn btn-danger btn-block" disabled={busy} onClick={() => { setDeleteError(""); setConfirmDelete(true); }}>
+          Delete trip
+        </button>
+      </section>
+      <dialog
+        ref={deleteDialog}
+        className="confirm-dialog"
+        onClose={() => setConfirmDelete(false)}
+        aria-labelledby="delete-trip-title"
+      >
+        <div className="stack">
+          <h2 id="delete-trip-title" className="card-title">Delete this trip?</h2>
+          <p><strong>{who}</strong></p>
+          <p>Truck {trip.truckNumber}</p>
+          <p>
+            {prettyDate(trip.startDate)}
+            {trip.endDate ? ` – ${prettyDate(trip.endDate)}` : ""}
+          </p>
+          <p>
+            {savedPay ? `${formatMiles(savedPay.totalMiles)} miles · ${formatMoney(savedPay.totalPay)}` : "Still open · no total yet"}
+          </p>
+          <p>This permanently deletes the trip and can't be undone.</p>
+          {trip.paidOn ? (
+            <p className="banner banner-error">This trip is marked paid and may already be in the DRIVER PAY sheet. Deleting it here won't remove the sheet row.</p>
+          ) : null}
+          {deleteError ? <p className="banner banner-error" role="alert">{deleteError}</p> : null}
+          <button type="button" className="btn btn-danger btn-block" disabled={busy} onClick={() => void deleteTrip()}>
+            {busy ? "Deleting…" : "Delete permanently"}
+          </button>
+          <button type="button" className="btn btn-ghost btn-block" disabled={busy} onClick={() => setConfirmDelete(false)}>
+            Cancel
+          </button>
+        </div>
+      </dialog>
     </div>
   );
 }

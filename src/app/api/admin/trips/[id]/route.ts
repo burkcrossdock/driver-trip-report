@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/auth";
 import { getTrip } from "@/lib/data";
-import { officeUpdateFields } from "@/lib/office";
+import { officeDeleteTrip, officeUpdateFields } from "@/lib/office";
 import { handle, HttpError, isUuid, json, readBody } from "@/lib/http";
 import { settleClosedTrip } from "@/lib/pay";
 import { normalizeTeam } from "@/lib/team";
@@ -75,6 +75,19 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     });
     const trip = await getTrip(id);
     return json({ trip, settlement: trip ? settleClosedTrip(trip) : null });
+  } catch (error) {
+    return handle(error);
+  }
+}
+
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requireAdmin(request);
+    if (session instanceof Response) return session;
+    const { id } = await context.params;
+    if (!isUuid(id)) throw new HttpError(404, "Trip not found.");
+    await officeDeleteTrip(id);
+    return json({ ok: true });
   } catch (error) {
     return handle(error);
   }

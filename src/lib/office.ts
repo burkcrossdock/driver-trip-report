@@ -1,4 +1,5 @@
 import { sql, withTransaction, type Sql } from "./db";
+import { removeTrip } from "./delete-trip";
 import { createTrip, rethrowDb } from "./data";
 import { HttpError } from "./http";
 import type { StopKind } from "./pay";
@@ -378,4 +379,9 @@ export async function officeCloseTrip(
     if (updated.length === 0) throw new HttpError(400, "This trip is already closed.");
     await writeAudit(query, tripId, actor, `Closed the trip at ${input.endOdometer} miles.`);
   });
+}
+
+export async function officeDeleteTrip(tripId: string) {
+  const removed = await withTransaction((query) => removeTrip(query, tripId));
+  if (!removed) throw new HttpError(404, "Trip not found.");
 }

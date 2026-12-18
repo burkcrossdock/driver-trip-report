@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { compressImage } from "@/lib/compress";
@@ -24,6 +24,8 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
   const router = useRouter();
   const [confirmPaid, setConfirmPaid] = useState(false);
   const [error, setError] = useState("");
+  const [closeError, setCloseError] = useState("");
+  const closeErrorRef = useRef<HTMLParagraphElement>(null);
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -37,21 +39,31 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
   const [confirmAdjustId, setConfirmAdjustId] = useState<string | null>(null);
   const editing = trip.stops.find((stop) => stop.id === editingId) ?? null;
 
+  useEffect(() => {
+    if (!closeError) return;
+    closeErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    closeErrorRef.current?.focus();
+  }, [closeError]);
+
   async function run(body: Record<string, unknown>) {
-    if (trip.paidOn && !confirmPaid) {
+    const closing = body.action === "close";
+    if (trip.paidOn && !confirmPaid && !closing) {
       setError("This trip is marked paid. Check the box to change it, or clear the paid mark and save.");
       return;
     }
     setBusy(true);
     setError("");
+    if (closing) setCloseError("");
     try {
-      await change(trip.id, { ...body, confirmPaid });
+      await change(trip.id, { ...body, confirmPaid: closing ? true : confirmPaid });
       setAdding(false);
       setEditingId(null);
       router.refresh();
       return true;
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "That did not save.");
+      const message = reason instanceof Error ? reason.message : "That did not save.";
+      if (closing) setCloseError(message);
+      else setError(message);
       return false;
     } finally {
       setBusy(false);
@@ -269,6 +281,9 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
             <input className="input" type="text" inputMode="numeric" value={endMiles} onChange={(event) => setEndMiles(odometerInput(event.target.value))} />
           </label>
           <p className="muted">Ending odometer photo is optional. Add one above if you have it.</p>
+          {closeError ? (
+            <p ref={closeErrorRef} className="banner banner-error" role="alert" tabIndex={-1}>{closeError}</p>
+          ) : null}
           <button
             type="button"
             className="btn btn-primary btn-block"
@@ -276,11 +291,11 @@ export function OfficeTripTools({ trip }: { trip: TripView }) {
             onClick={() => {
               const endOdometer = readOdometer(endMiles);
               if (endOdometer == null) {
-                setError("Enter the ending miles.");
+                setCloseError("Enter the ending miles.");
                 return;
               }
               if (endOdometer < trip.startOdometer) {
-                setError("Ending miles can't be less than starting miles.");
+                setCloseError("Ending miles can't be less than starting miles.");
                 return;
               }
               void run({ action: "close", endDate, endOdometer, notes: trip.notes });

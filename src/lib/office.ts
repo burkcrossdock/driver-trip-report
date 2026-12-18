@@ -1,5 +1,6 @@
 import { sql, withTransaction, type Sql } from "./db";
 import { removeTrip } from "./delete-trip";
+import { paidMarkError } from "./paid-mark";
 import { createTrip, rethrowDb } from "./data";
 import { HttpError } from "./http";
 import type { StopKind } from "./pay";
@@ -7,11 +8,11 @@ import { MAX_RECEIPTS, MAX_STOPS } from "./constants";
 
 export type OfficeActor = { role: "admin" | "driver"; label: string };
 
-type TripLock = { status: string; paid_on: string | null; end_photo_id: string | null };
+type TripLock = { status: string; paid_on: string | null; paid_via: string | null; end_photo_id: string | null };
 
 async function lockTrip(query: Sql, tripId: string, confirmPaid: boolean): Promise<TripLock> {
   const rows = await query<TripLock>(
-    `select status, paid_on::text as paid_on, end_photo_id::text as end_photo_id
+    `select status, paid_on::text as paid_on, paid_via, end_photo_id::text as end_photo_id
      from trips where id = $1 for update`,
     [tripId],
   );
@@ -70,7 +71,15 @@ export async function officeUpdateFields(
   }
   try {
     await withTransaction(async (query) => {
-      await lockTrip(query, tripId, confirmPaid);
+      const locked = await lockTrip(query, tripId, confirmPaid);
+      const markError = paidMarkError({
+        status: locked.status,
+        existingPaidOn: locked.paid_on,
+        existingPaidVia: locked.paid_via,
+        paidOn: input.paidOn,
+        paidVia: input.paidVia,
+      });
+      if (markError) throw new HttpError(400, markError);
       const rows = await query(
         `update trips set
            driver_id = $2, truck_id = $3, start_date = $4::date, end_date = $5::date,
@@ -355,11 +364,11 @@ export async function officeDeleteAdjustment(tripId: string, actor: OfficeActor,
 export async function officeCloseTrip(
   tripId: string,
   actor: OfficeActor,
-  confirmPaid: boolean,
   input: { endDate: string; endOdometer: number; endPhoto: Buffer | null; notes: string },
 ) {
   await withTransaction(async (query) => {
-    const trip = await lockTrip(query, tripId, confirmPaid);
+    // An open trip that was already marked paid can still be closed.
+    const trip = await lockTrip(query, tripId, true);
     if (trip.status !== "open") throw new HttpError(400, "This trip is already closed.");
     let photoId = trip.end_photo_id;
     if (input.endPhoto) {

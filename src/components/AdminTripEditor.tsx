@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
 import { formatMiles, monthDayYear, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
 import { odometerInput, readOdometer } from "@/lib/odometer";
+import { CLOSE_BEFORE_PAID } from "@/lib/paid-mark";
 import { calculateStopPay, formatMoney, settleClosedTrip, stopPayClass, stopPayText, stopTypeLabel, type StopResult } from "@/lib/pay";
 import type { DriverRow, TripView, TruckRow } from "@/lib/types";
 import { buildPayouts } from "@/lib/team";
@@ -175,6 +176,11 @@ export function AdminTripEditor({
     }
     if (trip.paidOn && !confirmPaid) {
       setError("This trip is marked paid. Check the box to change it, or clear the paid mark.");
+      return;
+    }
+    const samePaidMark = Boolean(trip.paidOn) && paidOn === trip.paidOn && paidVia === (trip.paidVia ?? "");
+    if (trip.status === "open" && (paidOn !== "" || paidVia !== "") && !samePaidMark) {
+      setError(CLOSE_BEFORE_PAID);
       return;
     }
     setBusy(true);
@@ -394,13 +400,21 @@ export function AdminTripEditor({
           </label>
           <div className="field">
             <span className="label">Mark paid</span>
-            <input className="input" type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} />
+            {trip.status === "open" ? (
+              <p className="muted">
+                {trip.paidOn
+                  ? "Close the trip before changing the paid mark. You can clear it, then close the trip."
+                  : "Close the trip before marking it paid."}
+              </p>
+            ) : null}
+            <input className="input" type="date" value={paidOn} disabled={trip.status === "open"} onChange={(event) => setPaidOn(event.target.value)} />
             <div className="type-grid">
               {(["ACH", "Zelle"] as const).map((method) => (
                 <button
                   key={method}
                   type="button"
                   className={paidVia === method ? "choice choice-on" : "choice"}
+                  disabled={trip.status === "open"}
                   onClick={() => {
                     setPaidVia(method);
                     setPaidOn((current) => current || todayInput());
@@ -410,9 +424,11 @@ export function AdminTripEditor({
                 </button>
               ))}
             </div>
-            <button type="button" className="btn btn-ghost btn-block" onClick={() => { setPaidOn(""); setPaidVia(""); setConfirmPaid(true); }}>
-              Clear paid
-            </button>
+            {trip.paidOn ? (
+              <button type="button" className="btn btn-ghost btn-block" onClick={() => { setPaidOn(""); setPaidVia(""); setConfirmPaid(true); }}>
+                Clear paid
+              </button>
+            ) : null}
             {trip.paidOn ? (
               <label className="check">
                 <input type="checkbox" checked={confirmPaid} onChange={(event) => setConfirmPaid(event.target.checked)} />

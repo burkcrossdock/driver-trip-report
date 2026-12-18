@@ -141,7 +141,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const endOdometer = parseOdometer(body.endOdometer, "the ending miles");
       if (endDate < existing.startDate) throw new HttpError(400, "End date can't be before the start date.");
       if (endOdometer < existing.startOdometer) throw new HttpError(400, "Ending miles can't be less than starting miles.");
-      await officeCloseTrip(id, actor, confirmPaid, {
+      await officeCloseTrip(id, actor, {
         endDate,
         endOdometer,
         endPhoto: parsePhoto(body.endPhoto, "A photo of the ending odometer", false),

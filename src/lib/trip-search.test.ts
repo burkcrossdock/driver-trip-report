@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { listOffset, summarizeTrips, tripSearchSql } from "./trip-search";
+import { listOffset, splitOfficeTrips, summarizeTrips, tripSearchSql } from "./trip-search";
 import type { TripView } from "./types";
 
 test("a name search matches any part of the driver name", () => {
@@ -74,4 +74,16 @@ test("a one-driver list summarizes miles, pay, and paid trips", () => {
   assert.equal(summary.pay, 195);
   assert.equal(summary.paid, 1);
   assert.equal(summary.unpaid, 1);
+});
+
+test("closed unpaid trips stay separate from closed paid trips", () => {
+  const sections = splitOfficeTrips([
+    { id: "open", status: "open", paidOn: null },
+    { id: "waiting", status: "closed", paidOn: null },
+    { id: "paid", status: "closed", paidOn: "2026-12-18" },
+    { id: "also-waiting", status: "closed", paidOn: null },
+  ]);
+  assert.deepEqual(sections.open.map((trip) => trip.id), ["open"]);
+  assert.deepEqual(sections.closedUnpaid.map((trip) => trip.id), ["waiting", "also-waiting"]);
+  assert.deepEqual(sections.closedPaid.map((trip) => trip.id), ["paid"]);
 });

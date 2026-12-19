@@ -37,6 +37,23 @@ export function listOffset(raw: string): number {
   return Math.min(Number(raw), 100_000);
 }
 
+/** Split an office list so unpaid closed trips are not mixed in with paid trips. */
+export function splitOfficeTrips<T extends { status: string; paidOn: string | null }>(trips: T[]): {
+  open: T[];
+  closedUnpaid: T[];
+  closedPaid: T[];
+} {
+  const open: T[] = [];
+  const closedUnpaid: T[] = [];
+  const closedPaid: T[] = [];
+  for (const trip of trips) {
+    if (trip.status === "open") open.push(trip);
+    else if (trip.paidOn) closedPaid.push(trip);
+    else closedUnpaid.push(trip);
+  }
+  return { open, closedUnpaid, closedPaid };
+}
+
 export function summarizeTrips(trips: TripView[]): TripSummary {
   let miles = 0;
   let pay = 0;

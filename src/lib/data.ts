@@ -369,6 +369,8 @@ export type TripQuery = {
   driverName?: string;
   truckNumber?: string;
   status?: "open" | "closed";
+  /** Closed trips only. true = marked paid, false = closed and still unpaid. */
+  paid?: boolean;
   from?: string;
   to?: string;
   order?: "asc" | "desc";
@@ -395,6 +397,8 @@ function tripFilter(query: TripQuery) {
   };
   if (query.id) add("t.id = ?::uuid", query.id);
   if (query.status === "open" || query.status === "closed") clauses.push(`t.status = '${query.status}'`);
+  if (query.paid === true) clauses.push("t.status = 'closed' and t.paid_on is not null");
+  if (query.paid === false) clauses.push("t.status = 'closed' and t.paid_on is null");
   if (query.driverId) add("t.driver_id = ?::uuid", query.driverId);
   if (query.participantId) addMany("(t.driver_id = ?::uuid or t.co_driver_id = ?::uuid)", [query.participantId, query.participantId]);
   if (query.truckId) add("t.truck_id = ?::uuid", query.truckId);

@@ -168,7 +168,7 @@ export function DriverHome({
           <a key={trip.id} className="card" href={`/trip/${trip.id}`}>
             <div className="split">
               <strong>Truck {trip.truckNumber}{trip.isTeam ? ` · Team ${trip.coDriverName ?? ""}` : ""}</strong>
-              <span className={trip.payStatus === "paid" ? "badge badge-free" : trip.payStatus === "open" ? "badge badge-open" : "badge badge-closed"}>
+              <span className={trip.payStatus === "paid" ? "badge badge-paid-trip" : trip.payStatus === "open" ? "badge badge-open" : "badge badge-closed"}>
                 {trip.payStatus === "open" ? "Open" : trip.payStatus === "paid" ? "Paid" : "Submitted"}
               </span>
             </div>

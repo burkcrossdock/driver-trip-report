@@ -223,7 +223,8 @@ button.pay-pill:focus-visible {
 .pay-edit .input { width: 7rem; min-height: 44px; }
 .pay-edit .btn { min-height: 44px; padding: 8px 12px; }
 .badge-open { background: #e8eef8; color: var(--navy); }
-.badge-closed { background: #eceff4; color: var(--ink); }
+.badge-closed { background: var(--amber-bg); color: var(--orange); }
+.badge-paid-trip { background: var(--green-bg); color: var(--green); }
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .row-actions .btn { min-height: 48px; padding: 8px 12px; }
 

@@ -23,7 +23,7 @@ function TripCard({ trip }: { trip: TripView }) {
       <div className="split">
         <strong>{trip.isTeam && trip.coDriverName ? `${trip.driverName} + ${trip.coDriverName}` : trip.driverName}</strong>
         {trip.isTeam ? <span className="badge badge-park">Team</span> : null}
-        <span className={trip.status === "open" ? "badge badge-open" : "badge badge-closed"}>
+        <span className={trip.paidOn ? "badge badge-paid-trip" : trip.status === "open" ? "badge badge-open" : "badge badge-closed"}>
           {trip.paidOn ? "Paid" : trip.status === "open" ? "Open" : "Closed"}
         </span>
       </div>
@@ -69,19 +69,20 @@ export default async function AdminPage({
   const previousPage = new URLSearchParams(kept);
   if (offset > PAGE_SIZE) previousPage.set("offset", String(offset - PAGE_SIZE));
 
-  const [drivers, trucks, openTrips, page] = await Promise.all([
+  const statusFilter = get("status");
+  const listQuery = filtering ? query : { order: "desc" as const };
+  const showOpen = statusFilter !== "closed";
+  const showClosed = statusFilter !== "open";
+  const [drivers, trucks, openTrips, closedUnpaid, paidPage] = await Promise.all([
     listDrivers(),
     listTrucks(false),
-    filtering ? Promise.resolve([]) : queryTrips({ status: "open", order: "desc", limit: 1000, withAudit: false }),
-    queryTrips({
-      ...(filtering ? query : { status: "closed" as const, order: "desc" as const }),
-      limit: PAGE_SIZE + 1,
-      offset,
-      withAudit: false,
-    }),
+    showOpen ? queryTrips({ ...listQuery, status: "open", order: "desc", limit: 1000, withAudit: false }) : Promise.resolve([]),
+    showClosed ? queryTrips({ ...listQuery, status: "closed", paid: false, order: "desc", limit: 1000, withAudit: false }) : Promise.resolve([]),
+    showClosed ? queryTrips({ ...listQuery, status: "closed", paid: true, order: "desc", limit: PAGE_SIZE + 1, offset, withAudit: false }) : Promise.resolve([]),
   ]);
-  const hasMore = page.length > PAGE_SIZE;
-  const listed = page.slice(0, PAGE_SIZE);
+  const hasMore = paidPage.length > PAGE_SIZE;
+  const paidTrips = paidPage.slice(0, PAGE_SIZE);
+  const nothingMatched = openTrips.length === 0 && closedUnpaid.length === 0 && paidTrips.length === 0;
   const scope = filtering ? await queryTripScope(query) : null;
   const summary = scope && (scope.drivers === 1 || scope.trucks === 1) ? await summarizeMatchingTrips(query) : null;
   const summaryWho = [
@@ -129,21 +130,24 @@ export default async function AdminPage({
           <p>{summary.paid} paid · {summary.unpaid} unpaid</p>
         </section>
       ) : null}
-      {filtering ? (
-        <>
-          {listed.length === 0 ? <p className="muted">No trips match.</p> : null}
-          {listed.map((trip) => <TripCard key={trip.id} trip={trip} />)}
-        </>
-      ) : (
+      {filtering && nothingMatched ? <p className="muted">No trips match.</p> : null}
+      {showOpen && !(filtering && nothingMatched) ? (
         <>
           <h2 className="card-title">Open trips ({openTrips.length})</h2>
           {openTrips.length === 0 ? <p className="muted">No open trips.</p> : null}
           {openTrips.map((trip) => <TripCard key={trip.id} trip={trip} />)}
-          <h2 className="card-title">Recent closed & paid trips</h2>
-          {listed.length === 0 ? <p className="muted">No closed trips.</p> : null}
-          {listed.map((trip) => <TripCard key={trip.id} trip={trip} />)}
         </>
-      )}
+      ) : null}
+      {showClosed && !(filtering && nothingMatched) ? (
+        <>
+          <h2 className="card-title">Closed trips ({closedUnpaid.length})</h2>
+          {closedUnpaid.length === 0 ? <p className="muted">No closed trips waiting to be paid.</p> : null}
+          {closedUnpaid.map((trip) => <TripCard key={trip.id} trip={trip} />)}
+          <h2 className="card-title">Closed & paid trips</h2>
+          {paidTrips.length === 0 ? <p className="muted">No closed and paid trips.</p> : null}
+          {paidTrips.map((trip) => <TripCard key={trip.id} trip={trip} />)}
+        </>
+      ) : null}
       {hasMore ? <a className="btn btn-secondary btn-block" href={`/admin?${nextPage.toString()}`}>Load more</a> : null}
       {offset > 0 ? (
         <a className="btn btn-ghost btn-block" href={previousPage.toString() ? `/admin?${previousPage.toString()}` : "/admin"}>Previous</a>

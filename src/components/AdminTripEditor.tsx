@@ -248,7 +248,7 @@ export function AdminTripEditor({
       <section className="card">
         <div className="split">
           <h2 className="card-title">{trip.driverName}</h2>
-          <span className={trip.status === "open" ? "badge badge-open" : "badge badge-closed"}>
+          <span className={trip.paidOn ? "badge badge-paid-trip" : trip.status === "open" ? "badge badge-open" : "badge badge-closed"}>
             {trip.paidOn ? "Paid" : trip.status === "open" ? "Open" : "Closed"}
           </span>
         </div>

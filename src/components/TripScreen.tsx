@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatMiles, monthDayYear, prettyDate, prettyWhen } from "@/lib/dates";
+import { formatMiles, formatOdometer, monthDayYear, prettyDate, prettyWhen } from "@/lib/dates";
 import { calculateStopPay, formatMoney, stopPayClass, stopPayText, stopTypeLabel, type StopKind } from "@/lib/pay";
 import { nowLocalInput } from "@/lib/dates";
 import type { DriverTrip } from "@/lib/types";
@@ -101,6 +101,8 @@ export function TripScreen({ trip, teammates, viewerId }: { trip: DriverTrip; te
           <h2 className="card-title">Pay</h2>
           <p className="banner banner-ok">Paid {prettyDate(trip.pay.paidOn)} via {trip.pay.paidVia}</p>
           <dl className="money">
+            <div><dt>Start miles</dt><dd>{formatOdometer(trip.startOdometer)}</dd></div>
+            <div><dt>End miles</dt><dd>{formatOdometer(trip.endOdometer)}</dd></div>
             <div><dt>Total miles</dt><dd>{formatMiles(trip.pay.totalMiles)}</dd></div>
             <div><dt>Days, start through end</dt><dd>{trip.pay.days}</dd></div>
             <div><dt>Pay rate</dt><dd>{formatMoney(trip.pay.payRate)}</dd></div>

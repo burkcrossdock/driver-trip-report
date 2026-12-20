@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RECEIPT_CATEGORIES } from "@/lib/constants";
-import { formatMiles, monthDayYear, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
+import { formatMiles, formatOdometer, monthDayYear, prettyDate, prettyWhen, todayInput } from "@/lib/dates";
 import { odometerInput, readOdometer } from "@/lib/odometer";
 import { CLOSE_BEFORE_PAID } from "@/lib/paid-mark";
 import { calculateStopPay, formatMoney, settleClosedTrip, stopPayClass, stopPayText, stopTypeLabel, type StopResult } from "@/lib/pay";
@@ -144,6 +144,7 @@ export function AdminTripEditor({
     const endBlank = endOdometer.trim() === "";
     const endMiles = endBlank ? null : readOdometer(endOdometer);
     if (startMiles == null || (!endBlank && endMiles == null)) return null;
+    if (endMiles != null && endMiles < startMiles) return null;
     return settleClosedTrip({
       ...trip,
       startDate,
@@ -296,7 +297,10 @@ export function AdminTripEditor({
 
       <section className="card">
           <h2 className="card-title">Trip and pay</h2>
-          {preview ? <dl className="money">
+          <dl className="money">
+            <div><dt>Start miles</dt><dd>{formatOdometer(readOdometer(startOdometer))}</dd></div>
+            <div><dt>End miles</dt><dd>{formatOdometer(endOdometer.trim() === "" ? null : readOdometer(endOdometer))}</dd></div>
+          {preview ? <>
             <div><dt>Total miles</dt><dd>{formatMiles(preview.totalMiles)}</dd></div>
             <div><dt>Days, start through end</dt><dd>{preview.days}</dd></div>
             <div><dt>Per mile pay</dt><dd>{formatMoney(preview.perMile)}</dd></div>
@@ -329,7 +333,9 @@ export function AdminTripEditor({
             }).map((payout) => (
               <div key={payout.driverId}><dt>{trip.teamPayMode === "single" ? `All pay to ${payout.driverName}` : payout.driverName}</dt><dd>{formatMoney(payout.totalPay)}</dd></div>
             )) : null}
-          </dl> : <p className="muted">Miles and total pay show after an end date and ending miles are saved.</p>}
+          </> : null}
+          </dl>
+          {preview ? null : <p className="muted">Miles and total pay show after an end date and ending miles are saved.</p>}
           {preview?.lines.filter((line) => line.startsWith("Office override") || line.startsWith("Adjustment:")).map((line) => <p key={line}>{line}</p>)}
           <p className="muted">This driver's current rate is {formatMoney(trip.driverCurrentRate)} per mile. The rate below is the one saved on this trip.</p>
           <label className="field">

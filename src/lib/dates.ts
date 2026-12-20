@@ -53,3 +53,9 @@ export function prettyWhen(local: string): string {
 export function formatMiles(n: number): string {
   return n.toLocaleString("en-US");
 }
+
+/** Comma-formatted odometer, or an em dash when the reading is not in yet. */
+export function formatOdometer(value: number | null | undefined): string {
+  if (value == null) return "—";
+  return formatMiles(value);
+}
